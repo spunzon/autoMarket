@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
 
 export async function GET() {
   const mlApiUrl = process.env.ML_API_URL || "http://ml-api:8000";
+  const redisUrl = process.env.REDIS_URL || "redis://redis:6379";
 
   let mlStatus = "unknown";
   let dbStatus = "unknown";
+  let redisStatus = "unknown";
 
   // Check ML API
   try {
@@ -16,20 +19,40 @@ export async function GET() {
     mlStatus = "unhealthy";
   }
 
-  // Check DB via Prisma (basic connectivity)
+  // Check Database via Prisma singleton
   try {
-    const { PrismaClient } = await import("@prisma/client");
-    const prisma = new PrismaClient();
     await prisma.$queryRaw`SELECT 1`;
-    await prisma.$disconnect();
     dbStatus = "healthy";
   } catch {
     dbStatus = "unhealthy";
   }
 
-  const overall =
-    mlStatus === "healthy" && dbStatus === "healthy"
-      ? "healthy"
+  // Check Redis
+  try {
+    const { createClient } = await import("redis");
+    const client = createClient({ url: redisUrl });
+    await client.connect();
+    await client.ping();
+    await client.disconnect();
+    redisStatus = "healthy";
+  } catch {
+    redisStatus = "unhealthy";
+  }
+
+  const allHealthy =
+    mlStatus === "healthy" &&
+    dbStatus === "healthy" &&
+    redisStatus === "healthy";
+
+  const allUnhealthy =
+    mlStatus === "unhealthy" &&
+    dbStatus === "unhealthy" &&
+    redisStatus === "unhealthy";
+
+  const overall = allHealthy
+    ? "healthy"
+    : allUnhealthy
+      ? "unhealthy"
       : "degraded";
 
   return NextResponse.json({
@@ -37,6 +60,7 @@ export async function GET() {
     services: {
       ml_api: { status: mlStatus },
       database: { status: dbStatus },
+      redis: { status: redisStatus },
     },
   });
 }

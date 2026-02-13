@@ -121,7 +121,7 @@ docker compose exec ml-api python scripts/backfill_history.py --days 30 --interv
 - SQLAlchemy models defined (ML data tables)
 - TimescaleDB extension enabled
 
-**Sprint 1 (Data Pipeline)** — In Progress
+**Sprint 1 (Data Pipeline + Dashboard)** — Complete
 
 - Pydantic data schemas: OHLCVData, FundingRateData, PolymarketData, FeatureVector
 - Binance collector: async OHLCV klines (paginated), funding rates, 24h stats with retry/backoff
@@ -130,7 +130,10 @@ docker compose exec ml-api python scripts/backfill_history.py --days 30 --interv
 - `RawKline` supports multiple intervals (5m, 1h, etc.) via composite PK `(timestamp, symbol, interval)`
 - Collector worker: APScheduler loop every 5 min, fetches Binance + Polymarket, upserts all, resilient to transient errors
 - Backfill script: `scripts/backfill_history.py` — downloads 90 days of 5m + 1h klines from Binance with pagination, progress bar, and idempotent upsert
-- 53 tests passing (Binance collector, Polymarket collector, DB queries, worker)
+- Next.js dashboard with dark theme, sidebar navigation, BTC price card, 24h price chart (Recharts), system status panel
+- `/api/health` aggregated endpoint checking ML API, Database, and Redis
+- SWR hooks with 30s auto-refresh for real-time data
+- 53 Python tests passing (Binance collector, Polymarket collector, DB queries, worker)
 
 ## Documentation
 

@@ -15,32 +15,36 @@ Monorepo with two main services, fully dockerized:
 
 Infrastructure: Docker Compose (dev + prod), PostgreSQL/TimescaleDB, Redis.
 
-## Current State (Sprint 1 — In Progress)
+## Current State (Sprint 1 — Complete)
 
 All services are running via `docker compose up`:
 
 | Service | Port | Status |
 |---------|------|--------|
-| Next.js | :3000 | Running, health endpoint OK |
+| Next.js | :3000 | Running, dashboard + health endpoint OK |
 | FastAPI | :8000/docs | Running, health endpoint OK |
 | PostgreSQL + TimescaleDB | :5432 | Healthy, extension v2.25.0 |
 | Redis | :6379 | Healthy |
 
-### What's done
+### What's done (Sprint 0 + Sprint 1)
 - Full directory structure for the monorepo
-- Docker Compose with healthchecks for db and redis (+ tests volume mount for ml-api)
+- Docker Compose with healthchecks for db and redis (+ tests/scripts volume mount for ml-api)
 - Next.js app with Tailwind v4, Prisma schema (Bet, DailyMetric, UserSettings, SystemAlert)
 - FastAPI app with SQLAlchemy models (RawKline, RawFunding, RawPolymarket, Feature, Prediction, ModelRegistry)
 - Alembic migration setup
 - Health endpoints on both services (`/api/health` and `/api/v1/health`)
 - **Pydantic data schemas** (`src/data/schemas.py`): OHLCVData (with `interval` field), FundingRateData, PolymarketData, FeatureVector
 - **Binance collector** (`src/data/collectors/binance.py`): async OHLCV klines (with pagination + interval support), funding rates (current + history), 24h stats — all with retry/backoff via tenacity
-- **DB queries** (`src/data/db/queries.py`): upsert_klines (PK includes interval), upsert_funding_rates (PostgreSQL ON CONFLICT DO UPDATE), get_latest_kline_timestamp (optional interval filter)
+- **DB queries** (`src/data/db/queries.py`): upsert_klines (PK includes interval), upsert_funding_rates, upsert_polymarket (PostgreSQL ON CONFLICT DO UPDATE), get_latest_kline_timestamp (optional interval filter)
 - **RawKline model**: composite PK `(timestamp, symbol, interval)` — supports storing 5m and 1h candles in the same table without conflicts
 - **Polymarket collector** (`src/data/collectors/polymarket.py`): fetches active BTC hourly up/down contracts from Gamma API (series_id=10114), orderbook from CLOB API, price history — with retry/backoff via tenacity
-- **DB queries** include `upsert_polymarket` for Polymarket snapshots (PostgreSQL ON CONFLICT DO UPDATE)
 - **Collector worker** (`src/workers/collector.py`): APScheduler-based loop every 5 min — fetches klines + funding + Polymarket, upserts to DB, never stops on transient errors
 - **Backfill script** (`scripts/backfill_history.py`): downloads 90 days of historical Binance klines (5m + 1h), paginates through 1000-candle limit, ASCII progress bar, idempotent upsert, 100ms rate-limit delay
+- **Dashboard layout** (`components/layout/`): dark theme sidebar with navigation (lucide-react icons), sticky header with live BTC price ticker, mobile-responsive with hamburger menu overlay
+- **Dashboard components** (`components/dashboard/`): BtcPriceCard (live price + 24h change/high/low), PriceChart (Recharts AreaChart, 24h hourly candles, green/red dynamic coloring), SystemStatus (ML API + Database + Redis health with color-coded dots)
+- **SWR hooks** (`hooks/`): use-btc-price, use-btc-klines, use-health — all with 30s auto-refresh (`refreshInterval: 30_000`)
+- **Aggregated health endpoint** (`/api/health`): checks ML API (3s timeout), Database (Prisma singleton), Redis (connect + ping) — returns overall healthy/degraded/unhealthy
+- **Dark theme** (`globals.css`): CSS variables with `@theme inline` for Tailwind v4 + shadcn/ui compatibility, green primary (#22c55e), zinc-based dark palette
 - **Tests**: 53 total — 16 Binance collector, 20 Polymarket collector, 11 DB queries, 3 worker, 3 schema
 
 ### Polymarket API Reference
@@ -51,10 +55,9 @@ All services are running via `docker compose up`:
 ### What's NOT done yet
 - Prisma migration not yet applied (run `npx prisma migrate dev` inside web container)
 - Alembic migration not yet generated (run `alembic revision --autogenerate` inside ml container)
-- No shadcn/ui components installed yet
 - No ML dependencies installed (pymc, lightgbm, etc. are in `[ml]` optional group)
 - No features, models, or decision layer implemented
-- No frontend pages beyond the placeholder homepage
+- Dashboard pages for models, settings, and predictions not yet built
 
 ## Mandatory Versions
 
@@ -87,7 +90,7 @@ See `VERSIONES_COMPATIBILIDAD.md` for full version details.
 | Sprint | Focus | Status |
 |--------|-------|--------|
 | 0 | Scaffolding + Docker | **DONE** |
-| 1 | Data Pipeline + Dashboard basico | **IN PROGRESS** |
+| 1 | Data Pipeline + Dashboard basico | **DONE** |
 | 2 | Features + Edge Analysis | Pending |
 | 3 | Models + Evaluation | Pending |
 | 4 | Decision Layer + Paper Trading | Pending |
