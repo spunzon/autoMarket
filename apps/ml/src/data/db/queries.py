@@ -9,8 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from src.data.db.models import RawFunding, RawKline
-from src.data.schemas import FundingRateData, OHLCVData
+from src.data.db.models import RawFunding, RawKline, RawPolymarket
+from src.data.schemas import FundingRateData, OHLCVData, PolymarketData
 
 logger = logging.getLogger(__name__)
 
@@ -99,6 +99,47 @@ def upsert_funding_rates(session: Session, rates: list[FundingRateData]) -> int:
     session.commit()
 
     logger.info("Upserted %d funding rates", len(rows))
+    return len(rows)
+
+
+# ------------------------------------------------------------------
+# Polymarket
+# ------------------------------------------------------------------
+
+
+def upsert_polymarket(session: Session, snapshots: list[PolymarketData]) -> int:
+    """Upsert Polymarket contract snapshots. Returns count of rows affected."""
+    if not snapshots:
+        return 0
+
+    rows = [
+        {
+            "timestamp": s.timestamp,
+            "contract_id": s.contract_id,
+            "yes_price": s.yes_price,
+            "no_price": s.no_price,
+            "volume": s.volume,
+            "spread": s.spread,
+            "liquidity": s.liquidity,
+        }
+        for s in snapshots
+    ]
+
+    stmt = pg_insert(RawPolymarket).values(rows)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["timestamp", "contract_id"],
+        set_={
+            "yes_price": stmt.excluded.yes_price,
+            "no_price": stmt.excluded.no_price,
+            "volume": stmt.excluded.volume,
+            "spread": stmt.excluded.spread,
+            "liquidity": stmt.excluded.liquidity,
+        },
+    )
+    session.execute(stmt)
+    session.commit()
+
+    logger.info("Upserted %d polymarket snapshots", len(rows))
     return len(rows)
 
 

@@ -37,16 +37,22 @@ All services are running via `docker compose up`:
 - **Binance collector** (`src/data/collectors/binance.py`): async OHLCV klines (with pagination + interval support), funding rates (current + history), 24h stats — all with retry/backoff via tenacity
 - **DB queries** (`src/data/db/queries.py`): upsert_klines (PK includes interval), upsert_funding_rates (PostgreSQL ON CONFLICT DO UPDATE), get_latest_kline_timestamp (optional interval filter)
 - **RawKline model**: composite PK `(timestamp, symbol, interval)` — supports storing 5m and 1h candles in the same table without conflicts
-- **Collector worker** (`src/workers/collector.py`): APScheduler-based loop every 5 min — fetches klines + funding, upserts to DB, never stops on transient errors
+- **Polymarket collector** (`src/data/collectors/polymarket.py`): fetches active BTC hourly up/down contracts from Gamma API (series_id=10114), orderbook from CLOB API, price history — with retry/backoff via tenacity
+- **DB queries** include `upsert_polymarket` for Polymarket snapshots (PostgreSQL ON CONFLICT DO UPDATE)
+- **Collector worker** (`src/workers/collector.py`): APScheduler-based loop every 5 min — fetches klines + funding + Polymarket, upserts to DB, never stops on transient errors
 - **Backfill script** (`scripts/backfill_history.py`): downloads 90 days of historical Binance klines (5m + 1h), paginates through 1000-candle limit, ASCII progress bar, idempotent upsert, 100ms rate-limit delay
-- **Tests**: 27 total — 16 collector (mocked HTTP), 8 queries (real PostgreSQL with rollback), 3 worker (mocked deps)
+- **Tests**: 53 total — 16 Binance collector, 20 Polymarket collector, 11 DB queries, 3 worker, 3 schema
+
+### Polymarket API Reference
+- **Gamma API** (`https://gamma-api.polymarket.com`): market discovery, prices, metadata
+- **CLOB API** (`https://clob.polymarket.com`): orderbook depth, price history
+- **BTC Hourly Series**: `series_id=10114`, outcomes are "Up"/"Down", resolves on Binance BTC/USDT 1h candle
 
 ### What's NOT done yet
 - Prisma migration not yet applied (run `npx prisma migrate dev` inside web container)
 - Alembic migration not yet generated (run `alembic revision --autogenerate` inside ml container)
 - No shadcn/ui components installed yet
 - No ML dependencies installed (pymc, lightgbm, etc. are in `[ml]` optional group)
-- Polymarket collector not yet implemented
 - No features, models, or decision layer implemented
 - No frontend pages beyond the placeholder homepage
 

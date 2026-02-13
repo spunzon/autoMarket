@@ -3,13 +3,14 @@ Data collection worker — runs every 5 minutes.
 
 Flow per tick:
 1. Fetch latest 5m klines from Binance
-2. Fetch current funding rate
-3. Upsert into PostgreSQL
-4. Log result
+2. Fetch current funding rate from Binance
+3. Fetch active BTC hourly contracts from Polymarket
+4. Upsert all into PostgreSQL
+5. Log result
 
 Error handling:
-- Network errors: retried inside BinanceCollector (tenacity, 3 attempts)
-- If still failing: log error, insert SystemAlert, continue
+- Network errors: retried inside collectors (tenacity, 3 attempts)
+- If still failing: log error, continue
 - NEVER stop the collector on a transient error
 """
 
@@ -24,7 +25,8 @@ from datetime import datetime, timedelta, timezone
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from src.data.collectors.binance import BinanceCollector
-from src.data.db.queries import upsert_funding_rates, upsert_klines
+from src.data.collectors.polymarket import PolymarketCollector
+from src.data.db.queries import upsert_funding_rates, upsert_klines, upsert_polymarket
 from src.data.db.session import SessionLocal
 
 logger = logging.getLogger(__name__)
@@ -76,10 +78,26 @@ async def collect_tick() -> None:
     except Exception:
         logger.exception("Failed to collect funding rate")
 
+    # -- Polymarket -----------------------------------------------------
+    polymarket_count = 0
+    try:
+        poly_collector = PolymarketCollector()
+        poly_data = await poly_collector.fetch_active_btc_markets()
+        if poly_data:
+            session = SessionLocal()
+            try:
+                polymarket_count = upsert_polymarket(session, poly_data)
+            finally:
+                session.close()
+        logger.info("Polymarket: upserted %d snapshots", polymarket_count)
+    except Exception:
+        logger.exception("Failed to collect Polymarket data")
+
     logger.info(
-        "Collection tick done — klines=%d funding=%d ts=%s",
+        "Collection tick done — klines=%d funding=%d polymarket=%d ts=%s",
         kline_count,
         funding_count,
+        polymarket_count,
         now.isoformat(),
     )
 

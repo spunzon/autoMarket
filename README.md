@@ -125,11 +125,12 @@ docker compose exec ml-api python scripts/backfill_history.py --days 30 --interv
 
 - Pydantic data schemas: OHLCVData, FundingRateData, PolymarketData, FeatureVector
 - Binance collector: async OHLCV klines (paginated), funding rates, 24h stats with retry/backoff
-- DB storage layer: PostgreSQL upsert queries (ON CONFLICT DO UPDATE) for klines and funding rates
+- Polymarket collector: BTC hourly up/down contracts from Gamma API + CLOB API (orderbook, price history)
+- DB storage layer: PostgreSQL upsert queries (ON CONFLICT DO UPDATE) for klines, funding rates, and Polymarket snapshots
 - `RawKline` supports multiple intervals (5m, 1h, etc.) via composite PK `(timestamp, symbol, interval)`
-- Collector worker: APScheduler loop every 5 min, fetches + upserts, resilient to transient errors
+- Collector worker: APScheduler loop every 5 min, fetches Binance + Polymarket, upserts all, resilient to transient errors
 - Backfill script: `scripts/backfill_history.py` — downloads 90 days of 5m + 1h klines from Binance with pagination, progress bar, and idempotent upsert
-- 27 tests passing (collector, DB queries, worker)
+- 53 tests passing (Binance collector, Polymarket collector, DB queries, worker)
 
 ## Documentation
 

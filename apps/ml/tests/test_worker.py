@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.data.schemas import FundingRateData, OHLCVData
+from src.data.schemas import FundingRateData, OHLCVData, PolymarketData
 from src.workers.collector import collect_tick
 
 
@@ -29,16 +29,31 @@ def _sample_funding() -> FundingRateData:
     )
 
 
+def _sample_polymarket() -> PolymarketData:
+    return PolymarketData(
+        timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        contract_id="0xabc123",
+        yes_price=0.55,
+        no_price=0.45,
+        volume=1000.0,
+        spread=0.02,
+        liquidity=5000.0,
+    )
+
+
 class TestCollectTick:
     @pytest.mark.asyncio
     async def test_successful_tick(self):
-        """Happy path: klines and funding fetched and upserted."""
+        """Happy path: klines, funding, and polymarket fetched and upserted."""
         mock_session = MagicMock()
 
         with (
             patch(
                 "src.workers.collector.BinanceCollector"
             ) as MockCollector,
+            patch(
+                "src.workers.collector.PolymarketCollector"
+            ) as MockPolyCollector,
             patch(
                 "src.workers.collector.upsert_klines", return_value=3
             ) as mock_upsert_k,
@@ -46,26 +61,31 @@ class TestCollectTick:
                 "src.workers.collector.upsert_funding_rates", return_value=1
             ) as mock_upsert_f,
             patch(
+                "src.workers.collector.upsert_polymarket", return_value=2
+            ) as mock_upsert_p,
+            patch(
                 "src.workers.collector.SessionLocal", return_value=mock_session
             ),
         ):
             instance = MockCollector.return_value
-            instance.fetch_klines = MagicMock(
-                return_value=[_sample_kline()] * 3
-            )
-            # Make fetch_klines awaitable
             instance.fetch_klines = _async_return([_sample_kline()] * 3)
             instance.fetch_funding_rate = _async_return(_sample_funding())
+
+            poly_instance = MockPolyCollector.return_value
+            poly_instance.fetch_active_btc_markets = _async_return(
+                [_sample_polymarket()] * 2
+            )
 
             await collect_tick()
 
         mock_upsert_k.assert_called_once()
         mock_upsert_f.assert_called_once()
-        assert mock_session.close.call_count == 2
+        mock_upsert_p.assert_called_once()
+        assert mock_session.close.call_count == 3
 
     @pytest.mark.asyncio
-    async def test_kline_failure_does_not_stop_funding(self):
-        """If kline fetch fails, funding collection should still run."""
+    async def test_kline_failure_does_not_stop_others(self):
+        """If kline fetch fails, funding and polymarket should still run."""
         mock_session = MagicMock()
 
         with (
@@ -73,11 +93,17 @@ class TestCollectTick:
                 "src.workers.collector.BinanceCollector"
             ) as MockCollector,
             patch(
+                "src.workers.collector.PolymarketCollector"
+            ) as MockPolyCollector,
+            patch(
                 "src.workers.collector.upsert_klines"
             ) as mock_upsert_k,
             patch(
                 "src.workers.collector.upsert_funding_rates", return_value=1
             ) as mock_upsert_f,
+            patch(
+                "src.workers.collector.upsert_polymarket", return_value=2
+            ) as mock_upsert_p,
             patch(
                 "src.workers.collector.SessionLocal", return_value=mock_session
             ),
@@ -86,33 +112,47 @@ class TestCollectTick:
             instance.fetch_klines = _async_raise(RuntimeError("network"))
             instance.fetch_funding_rate = _async_return(_sample_funding())
 
+            poly_instance = MockPolyCollector.return_value
+            poly_instance.fetch_active_btc_markets = _async_return(
+                [_sample_polymarket()] * 2
+            )
+
             await collect_tick()
 
-        # Klines upsert was never called because fetch failed
         mock_upsert_k.assert_not_called()
-        # But funding upsert ran fine
         mock_upsert_f.assert_called_once()
+        mock_upsert_p.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_both_failures_handled(self):
-        """If both fetches fail, collect_tick should not raise."""
+    async def test_all_failures_handled(self):
+        """If all fetches fail, collect_tick should not raise."""
         with (
             patch(
                 "src.workers.collector.BinanceCollector"
             ) as MockCollector,
+            patch(
+                "src.workers.collector.PolymarketCollector"
+            ) as MockPolyCollector,
             patch("src.workers.collector.upsert_klines") as mock_upsert_k,
             patch("src.workers.collector.upsert_funding_rates") as mock_upsert_f,
+            patch("src.workers.collector.upsert_polymarket") as mock_upsert_p,
             patch("src.workers.collector.SessionLocal"),
         ):
             instance = MockCollector.return_value
             instance.fetch_klines = _async_raise(RuntimeError("fail"))
             instance.fetch_funding_rate = _async_raise(RuntimeError("fail"))
 
+            poly_instance = MockPolyCollector.return_value
+            poly_instance.fetch_active_btc_markets = _async_raise(
+                RuntimeError("fail")
+            )
+
             # Should NOT raise
             await collect_tick()
 
         mock_upsert_k.assert_not_called()
         mock_upsert_f.assert_not_called()
+        mock_upsert_p.assert_not_called()
 
 
 # ---------------------------------------------------------------------------

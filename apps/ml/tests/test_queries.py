@@ -1,4 +1,4 @@
-"""Tests for DB query helpers (upsert_klines, upsert_funding_rates)."""
+"""Tests for DB query helpers (upsert_klines, upsert_funding_rates, upsert_polymarket)."""
 
 from __future__ import annotations
 
@@ -8,13 +8,14 @@ import pytest
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
-from src.data.db.models import Base, RawFunding, RawKline
+from src.data.db.models import Base, RawFunding, RawKline, RawPolymarket
 from src.data.db.queries import (
     get_latest_kline_timestamp,
     upsert_funding_rates,
     upsert_klines,
+    upsert_polymarket,
 )
-from src.data.schemas import FundingRateData, OHLCVData
+from src.data.schemas import FundingRateData, OHLCVData, PolymarketData
 
 # ---------------------------------------------------------------------------
 # Fixtures — in-memory SQLite won't work (we need pg_insert), so we use
@@ -65,6 +66,18 @@ def _kline(ts: datetime, close: float = 42000.0) -> OHLCVData:
         taker_buy_volume=55.0,
         taker_sell_volume=45.0,
         num_trades=500,
+    )
+
+
+def _polymarket(ts: datetime, yes_price: float = 0.55) -> PolymarketData:
+    return PolymarketData(
+        timestamp=ts,
+        contract_id="0xtest_condition_id",
+        yes_price=yes_price,
+        no_price=1.0 - yes_price,
+        volume=10000.0,
+        spread=0.02,
+        liquidity=5000.0,
     )
 
 
@@ -131,6 +144,32 @@ class TestUpsertFundingRates:
 
     def test_empty_list_returns_zero(self, session: Session):
         assert upsert_funding_rates(session, []) == 0
+
+
+# ---------------------------------------------------------------------------
+# Upsert Polymarket
+# ---------------------------------------------------------------------------
+
+
+class TestUpsertPolymarket:
+    def test_insert_new_row(self, session: Session):
+        count = upsert_polymarket(session, [_polymarket(TS1)])
+        assert count == 1
+
+    def test_upsert_updates_existing(self, session: Session):
+        upsert_polymarket(session, [_polymarket(TS1, yes_price=0.55)])
+        upsert_polymarket(session, [_polymarket(TS1, yes_price=0.60)])
+
+        row = session.execute(
+            select(RawPolymarket).where(
+                RawPolymarket.timestamp == TS1,
+                RawPolymarket.contract_id == "0xtest_condition_id",
+            )
+        ).scalar_one()
+        assert row.yes_price == 0.60
+
+    def test_empty_list_returns_zero(self, session: Session):
+        assert upsert_polymarket(session, []) == 0
 
 
 # ---------------------------------------------------------------------------
