@@ -1,1 +1,118 @@
-"""Frequently used database queries."""
+"""Frequently used database queries — upsert helpers for raw data."""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import Session
+
+from src.data.db.models import RawFunding, RawKline
+from src.data.schemas import FundingRateData, OHLCVData
+
+logger = logging.getLogger(__name__)
+
+
+# ------------------------------------------------------------------
+# Klines
+# ------------------------------------------------------------------
+
+
+def upsert_klines(session: Session, klines: list[OHLCVData]) -> int:
+    """Upsert OHLCV klines. Returns count of rows affected."""
+    if not klines:
+        return 0
+
+    rows = [
+        {
+            "timestamp": k.timestamp,
+            "symbol": k.symbol,
+            "open": k.open,
+            "high": k.high,
+            "low": k.low,
+            "close": k.close,
+            "volume": k.volume,
+            "quote_volume": k.quote_volume,
+            "taker_buy_volume": k.taker_buy_volume,
+            "taker_sell_volume": k.taker_sell_volume,
+            "num_trades": k.num_trades,
+        }
+        for k in klines
+    ]
+
+    stmt = pg_insert(RawKline).values(rows)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["timestamp", "symbol"],
+        set_={
+            "open": stmt.excluded.open,
+            "high": stmt.excluded.high,
+            "low": stmt.excluded.low,
+            "close": stmt.excluded.close,
+            "volume": stmt.excluded.volume,
+            "quote_volume": stmt.excluded.quote_volume,
+            "taker_buy_volume": stmt.excluded.taker_buy_volume,
+            "taker_sell_volume": stmt.excluded.taker_sell_volume,
+            "num_trades": stmt.excluded.num_trades,
+        },
+    )
+    session.execute(stmt)
+    session.commit()
+
+    logger.info("Upserted %d klines", len(rows))
+    return len(rows)
+
+
+# ------------------------------------------------------------------
+# Funding rates
+# ------------------------------------------------------------------
+
+
+def upsert_funding_rates(session: Session, rates: list[FundingRateData]) -> int:
+    """Upsert funding rate records. Returns count of rows affected."""
+    if not rates:
+        return 0
+
+    rows = [
+        {
+            "timestamp": r.timestamp,
+            "symbol": r.symbol,
+            "funding_rate": r.funding_rate,
+            "mark_price": r.mark_price,
+            "index_price": r.index_price,
+        }
+        for r in rates
+    ]
+
+    stmt = pg_insert(RawFunding).values(rows)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["timestamp", "symbol"],
+        set_={
+            "funding_rate": stmt.excluded.funding_rate,
+            "mark_price": stmt.excluded.mark_price,
+            "index_price": stmt.excluded.index_price,
+        },
+    )
+    session.execute(stmt)
+    session.commit()
+
+    logger.info("Upserted %d funding rates", len(rows))
+    return len(rows)
+
+
+# ------------------------------------------------------------------
+# Read helpers
+# ------------------------------------------------------------------
+
+
+def get_latest_kline_timestamp(session: Session, symbol: str = "BTCUSDT") -> datetime | None:
+    """Return the most recent kline timestamp for a symbol, or None."""
+    stmt = (
+        select(RawKline.timestamp)
+        .where(RawKline.symbol == symbol)
+        .order_by(RawKline.timestamp.desc())
+        .limit(1)
+    )
+    row = session.execute(stmt).scalar_one_or_none()
+    return row

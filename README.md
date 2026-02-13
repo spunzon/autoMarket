@@ -115,7 +115,9 @@ docker compose exec ml-api alembic upgrade head
 
 - Pydantic data schemas: OHLCVData, FundingRateData, PolymarketData, FeatureVector
 - Binance collector: async OHLCV klines (paginated), funding rates, 24h stats with retry/backoff
-- 16 tests passing with mocked HTTP
+- DB storage layer: PostgreSQL upsert queries (ON CONFLICT DO UPDATE) for klines and funding rates
+- Collector worker: APScheduler loop every 5 min, fetches + upserts, resilient to transient errors
+- 27 tests passing (collector, DB queries, worker)
 
 ## Documentation
 

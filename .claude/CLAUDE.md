@@ -35,7 +35,9 @@ All services are running via `docker compose up`:
 - Health endpoints on both services (`/api/health` and `/api/v1/health`)
 - **Pydantic data schemas** (`src/data/schemas.py`): OHLCVData, FundingRateData, PolymarketData, FeatureVector
 - **Binance collector** (`src/data/collectors/binance.py`): async OHLCV klines (with pagination), funding rates (current + history), 24h stats — all with retry/backoff via tenacity
-- **Tests** (`tests/test_collectors.py`): 16 tests with mocked HTTP covering all collector methods + schemas
+- **DB queries** (`src/data/db/queries.py`): upsert_klines, upsert_funding_rates (PostgreSQL ON CONFLICT DO UPDATE), get_latest_kline_timestamp
+- **Collector worker** (`src/workers/collector.py`): APScheduler-based loop every 5 min — fetches klines + funding, upserts to DB, never stops on transient errors
+- **Tests**: 27 total — 16 collector (mocked HTTP), 8 queries (real PostgreSQL with rollback), 3 worker (mocked deps)
 
 ### What's NOT done yet
 - Prisma migration not yet applied (run `npx prisma migrate dev` inside web container)
@@ -43,7 +45,6 @@ All services are running via `docker compose up`:
 - No shadcn/ui components installed yet
 - No ML dependencies installed (pymc, lightgbm, etc. are in `[ml]` optional group)
 - Polymarket collector not yet implemented
-- Worker (scheduled collector loop) not yet implemented
 - Backfill history script not yet implemented
 - No features, models, or decision layer implemented
 - No frontend pages beyond the placeholder homepage
