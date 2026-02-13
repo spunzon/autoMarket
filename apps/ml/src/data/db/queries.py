@@ -29,6 +29,7 @@ def upsert_klines(session: Session, klines: list[OHLCVData]) -> int:
         {
             "timestamp": k.timestamp,
             "symbol": k.symbol,
+            "interval": k.interval,
             "open": k.open,
             "high": k.high,
             "low": k.low,
@@ -44,7 +45,7 @@ def upsert_klines(session: Session, klines: list[OHLCVData]) -> int:
 
     stmt = pg_insert(RawKline).values(rows)
     stmt = stmt.on_conflict_do_update(
-        index_elements=["timestamp", "symbol"],
+        index_elements=["timestamp", "symbol", "interval"],
         set_={
             "open": stmt.excluded.open,
             "high": stmt.excluded.high,
@@ -106,13 +107,15 @@ def upsert_funding_rates(session: Session, rates: list[FundingRateData]) -> int:
 # ------------------------------------------------------------------
 
 
-def get_latest_kline_timestamp(session: Session, symbol: str = "BTCUSDT") -> datetime | None:
-    """Return the most recent kline timestamp for a symbol, or None."""
-    stmt = (
-        select(RawKline.timestamp)
-        .where(RawKline.symbol == symbol)
-        .order_by(RawKline.timestamp.desc())
-        .limit(1)
-    )
+def get_latest_kline_timestamp(
+    session: Session,
+    symbol: str = "BTCUSDT",
+    interval: str | None = None,
+) -> datetime | None:
+    """Return the most recent kline timestamp for a symbol (and optional interval), or None."""
+    stmt = select(RawKline.timestamp).where(RawKline.symbol == symbol)
+    if interval is not None:
+        stmt = stmt.where(RawKline.interval == interval)
+    stmt = stmt.order_by(RawKline.timestamp.desc()).limit(1)
     row = session.execute(stmt).scalar_one_or_none()
     return row

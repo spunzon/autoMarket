@@ -37,13 +37,16 @@ def _ms(dt: datetime) -> int:
     return int(dt.timestamp() * 1000)
 
 
-def _parse_kline(raw: list[Any], symbol: str = DEFAULT_SYMBOL) -> OHLCVData:
+def _parse_kline(
+    raw: list[Any], symbol: str = DEFAULT_SYMBOL, interval: str = "5m"
+) -> OHLCVData:
     """Parse a single Binance kline array into OHLCVData."""
     volume = float(raw[5])
     taker_buy_vol = float(raw[9])
     return OHLCVData(
         timestamp=datetime.fromtimestamp(raw[0] / 1000, tz=timezone.utc),
         symbol=symbol,
+        interval=interval,
         open=float(raw[1]),
         high=float(raw[2]),
         low=float(raw[3]),
@@ -110,7 +113,7 @@ class BinanceCollector:
             resp.raise_for_status()
 
         data = resp.json()
-        return [_parse_kline(k, self.symbol) for k in data]
+        return [_parse_kline(k, self.symbol, interval) for k in data]
 
     async def fetch_klines_paginated(
         self,

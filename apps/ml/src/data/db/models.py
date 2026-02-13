@@ -23,6 +23,7 @@ class RawKline(Base):
 
     timestamp = Column(DateTime(timezone=True), primary_key=True)
     symbol = Column(String, default="BTCUSDT", primary_key=True)
+    interval = Column(String, default="5m", primary_key=True)
     open = Column(Float, nullable=False)
     high = Column(Float, nullable=False)
     low = Column(Float, nullable=False)

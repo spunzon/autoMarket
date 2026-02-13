@@ -101,6 +101,16 @@ docker compose exec web npx prisma migrate dev
 docker compose exec ml-api alembic upgrade head
 ```
 
+### Backfill Historical Data
+
+```bash
+# Default: 90 days of 5m + 1h klines
+docker compose exec ml-api python scripts/backfill_history.py
+
+# Custom: 30 days, only 1h
+docker compose exec ml-api python scripts/backfill_history.py --days 30 --intervals 1h
+```
+
 ## Current Status
 
 **Sprint 0 (Scaffolding)** — Complete
@@ -116,7 +126,9 @@ docker compose exec ml-api alembic upgrade head
 - Pydantic data schemas: OHLCVData, FundingRateData, PolymarketData, FeatureVector
 - Binance collector: async OHLCV klines (paginated), funding rates, 24h stats with retry/backoff
 - DB storage layer: PostgreSQL upsert queries (ON CONFLICT DO UPDATE) for klines and funding rates
+- `RawKline` supports multiple intervals (5m, 1h, etc.) via composite PK `(timestamp, symbol, interval)`
 - Collector worker: APScheduler loop every 5 min, fetches + upserts, resilient to transient errors
+- Backfill script: `scripts/backfill_history.py` — downloads 90 days of 5m + 1h klines from Binance with pagination, progress bar, and idempotent upsert
 - 27 tests passing (collector, DB queries, worker)
 
 ## Documentation

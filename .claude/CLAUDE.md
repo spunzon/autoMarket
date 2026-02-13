@@ -33,10 +33,12 @@ All services are running via `docker compose up`:
 - FastAPI app with SQLAlchemy models (RawKline, RawFunding, RawPolymarket, Feature, Prediction, ModelRegistry)
 - Alembic migration setup
 - Health endpoints on both services (`/api/health` and `/api/v1/health`)
-- **Pydantic data schemas** (`src/data/schemas.py`): OHLCVData, FundingRateData, PolymarketData, FeatureVector
-- **Binance collector** (`src/data/collectors/binance.py`): async OHLCV klines (with pagination), funding rates (current + history), 24h stats — all with retry/backoff via tenacity
-- **DB queries** (`src/data/db/queries.py`): upsert_klines, upsert_funding_rates (PostgreSQL ON CONFLICT DO UPDATE), get_latest_kline_timestamp
+- **Pydantic data schemas** (`src/data/schemas.py`): OHLCVData (with `interval` field), FundingRateData, PolymarketData, FeatureVector
+- **Binance collector** (`src/data/collectors/binance.py`): async OHLCV klines (with pagination + interval support), funding rates (current + history), 24h stats — all with retry/backoff via tenacity
+- **DB queries** (`src/data/db/queries.py`): upsert_klines (PK includes interval), upsert_funding_rates (PostgreSQL ON CONFLICT DO UPDATE), get_latest_kline_timestamp (optional interval filter)
+- **RawKline model**: composite PK `(timestamp, symbol, interval)` — supports storing 5m and 1h candles in the same table without conflicts
 - **Collector worker** (`src/workers/collector.py`): APScheduler-based loop every 5 min — fetches klines + funding, upserts to DB, never stops on transient errors
+- **Backfill script** (`scripts/backfill_history.py`): downloads 90 days of historical Binance klines (5m + 1h), paginates through 1000-candle limit, ASCII progress bar, idempotent upsert, 100ms rate-limit delay
 - **Tests**: 27 total — 16 collector (mocked HTTP), 8 queries (real PostgreSQL with rollback), 3 worker (mocked deps)
 
 ### What's NOT done yet
@@ -45,7 +47,6 @@ All services are running via `docker compose up`:
 - No shadcn/ui components installed yet
 - No ML dependencies installed (pymc, lightgbm, etc. are in `[ml]` optional group)
 - Polymarket collector not yet implemented
-- Backfill history script not yet implemented
 - No features, models, or decision layer implemented
 - No frontend pages beyond the placeholder homepage
 
@@ -103,6 +104,9 @@ docker compose exec ml-api alembic upgrade head
 
 # Run Python tests
 docker compose exec ml-api python -m pytest tests/ -v
+
+# Backfill historical data (90 days, 5m + 1h klines)
+docker compose exec ml-api python scripts/backfill_history.py
 
 # Check logs
 docker compose logs web --tail 50

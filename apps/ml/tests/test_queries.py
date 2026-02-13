@@ -145,6 +145,10 @@ class TestGetLatestKlineTimestamp:
         assert result is None
 
     def test_returns_latest(self, session: Session):
-        upsert_klines(session, [_kline(TS1), _kline(TS2)])
-        result = get_latest_kline_timestamp(session)
+        k1 = _kline(TS1)
+        k1.symbol = "TESTUSDT"
+        k2 = _kline(TS2)
+        k2.symbol = "TESTUSDT"
+        upsert_klines(session, [k1, k2])
+        result = get_latest_kline_timestamp(session, symbol="TESTUSDT")
         assert result == TS2

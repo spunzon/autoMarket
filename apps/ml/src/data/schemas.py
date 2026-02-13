@@ -10,6 +10,7 @@ class OHLCVData(BaseModel):
 
     timestamp: datetime
     symbol: str = "BTCUSDT"
+    interval: str = "5m"
     open: float
     high: float
     low: float
