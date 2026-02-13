@@ -23,6 +23,7 @@ services:
       - "8000:8000"
     volumes:
       - ./apps/ml/src:/app/src
+      - ./apps/ml/tests:/app/tests
       - ml-models:/app/models
     environment:
       - DATABASE_URL=postgresql://user:pass@db:5432/predictor

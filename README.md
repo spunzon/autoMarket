@@ -111,7 +111,11 @@ docker compose exec ml-api alembic upgrade head
 - SQLAlchemy models defined (ML data tables)
 - TimescaleDB extension enabled
 
-Next: Sprint 1 — Data Pipeline + Basic Dashboard
+**Sprint 1 (Data Pipeline)** — In Progress
+
+- Pydantic data schemas: OHLCVData, FundingRateData, PolymarketData, FeatureVector
+- Binance collector: async OHLCV klines (paginated), funding rates, 24h stats with retry/backoff
+- 16 tests passing with mocked HTTP
 
 ## Documentation
 

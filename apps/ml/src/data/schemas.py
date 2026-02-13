@@ -1,1 +1,51 @@
 """Pydantic schemas for data layer."""
+
+from datetime import datetime
+
+from pydantic import BaseModel, Field
+
+
+class OHLCVData(BaseModel):
+    """Single OHLCV candlestick from Binance."""
+
+    timestamp: datetime
+    symbol: str = "BTCUSDT"
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+    quote_volume: float = 0.0
+    taker_buy_volume: float = 0.0
+    taker_sell_volume: float = 0.0
+    num_trades: int = 0
+
+
+class FundingRateData(BaseModel):
+    """Funding rate snapshot from Binance futures."""
+
+    timestamp: datetime
+    symbol: str = "BTCUSDT"
+    funding_rate: float
+    mark_price: float = 0.0
+    index_price: float = 0.0
+
+
+class PolymarketData(BaseModel):
+    """Polymarket contract price snapshot."""
+
+    timestamp: datetime
+    contract_id: str
+    yes_price: float
+    no_price: float
+    volume: float = 0.0
+    spread: float = 0.0
+    liquidity: float = 0.0
+
+
+class FeatureVector(BaseModel):
+    """Computed feature vector for a single timestamp."""
+
+    timestamp: datetime
+    features: dict = Field(default_factory=dict)
+    target: int | None = None  # 1=up, 0=down, None=unresolved

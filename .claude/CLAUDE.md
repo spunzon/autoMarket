@@ -15,7 +15,7 @@ Monorepo with two main services, fully dockerized:
 
 Infrastructure: Docker Compose (dev + prod), PostgreSQL/TimescaleDB, Redis.
 
-## Current State (Sprint 0 — Scaffolding Complete)
+## Current State (Sprint 1 — In Progress)
 
 All services are running via `docker compose up`:
 
@@ -28,18 +28,24 @@ All services are running via `docker compose up`:
 
 ### What's done
 - Full directory structure for the monorepo
-- Docker Compose with healthchecks for db and redis
+- Docker Compose with healthchecks for db and redis (+ tests volume mount for ml-api)
 - Next.js app with Tailwind v4, Prisma schema (Bet, DailyMetric, UserSettings, SystemAlert)
 - FastAPI app with SQLAlchemy models (RawKline, RawFunding, RawPolymarket, Feature, Prediction, ModelRegistry)
 - Alembic migration setup
 - Health endpoints on both services (`/api/health` and `/api/v1/health`)
+- **Pydantic data schemas** (`src/data/schemas.py`): OHLCVData, FundingRateData, PolymarketData, FeatureVector
+- **Binance collector** (`src/data/collectors/binance.py`): async OHLCV klines (with pagination), funding rates (current + history), 24h stats — all with retry/backoff via tenacity
+- **Tests** (`tests/test_collectors.py`): 16 tests with mocked HTTP covering all collector methods + schemas
 
 ### What's NOT done yet
 - Prisma migration not yet applied (run `npx prisma migrate dev` inside web container)
 - Alembic migration not yet generated (run `alembic revision --autogenerate` inside ml container)
 - No shadcn/ui components installed yet
 - No ML dependencies installed (pymc, lightgbm, etc. are in `[ml]` optional group)
-- No data collectors, features, models, or workers implemented
+- Polymarket collector not yet implemented
+- Worker (scheduled collector loop) not yet implemented
+- Backfill history script not yet implemented
+- No features, models, or decision layer implemented
 - No frontend pages beyond the placeholder homepage
 
 ## Mandatory Versions
@@ -73,7 +79,7 @@ See `VERSIONES_COMPATIBILIDAD.md` for full version details.
 | Sprint | Focus | Status |
 |--------|-------|--------|
 | 0 | Scaffolding + Docker | **DONE** |
-| 1 | Data Pipeline + Dashboard basico | Pending |
+| 1 | Data Pipeline + Dashboard basico | **IN PROGRESS** |
 | 2 | Features + Edge Analysis | Pending |
 | 3 | Models + Evaluation | Pending |
 | 4 | Decision Layer + Paper Trading | Pending |
@@ -93,6 +99,9 @@ docker compose exec web npx prisma migrate dev
 
 # Run Alembic migrations (inside ml container)
 docker compose exec ml-api alembic upgrade head
+
+# Run Python tests
+docker compose exec ml-api python -m pytest tests/ -v
 
 # Check logs
 docker compose logs web --tail 50
