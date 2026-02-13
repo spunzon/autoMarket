@@ -1,0 +1,98 @@
+import uuid
+
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    Integer,
+    String,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.sql import func
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class RawKline(Base):
+    __tablename__ = "raw_klines"
+
+    timestamp = Column(DateTime(timezone=True), primary_key=True)
+    symbol = Column(String, default="BTCUSDT", primary_key=True)
+    open = Column(Float, nullable=False)
+    high = Column(Float, nullable=False)
+    low = Column(Float, nullable=False)
+    close = Column(Float, nullable=False)
+    volume = Column(Float, nullable=False)
+    quote_volume = Column(Float)
+    taker_buy_volume = Column(Float)
+    taker_sell_volume = Column(Float)
+    num_trades = Column(Integer)
+
+
+class RawFunding(Base):
+    __tablename__ = "raw_funding"
+
+    timestamp = Column(DateTime(timezone=True), primary_key=True)
+    symbol = Column(String, default="BTCUSDT", primary_key=True)
+    funding_rate = Column(Float, nullable=False)
+    mark_price = Column(Float)
+    index_price = Column(Float)
+
+
+class RawPolymarket(Base):
+    __tablename__ = "raw_polymarket"
+
+    timestamp = Column(DateTime(timezone=True), primary_key=True)
+    contract_id = Column(String, primary_key=True)
+    yes_price = Column(Float, nullable=False)
+    no_price = Column(Float, nullable=False)
+    volume = Column(Float)
+    spread = Column(Float)
+    liquidity = Column(Float)
+
+
+class Feature(Base):
+    __tablename__ = "features"
+
+    timestamp = Column(DateTime(timezone=True), primary_key=True)
+    feature_data = Column(JSONB, nullable=False)
+    target = Column(Integer, nullable=True)
+
+
+class Prediction(Base):
+    __tablename__ = "predictions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    timestamp = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    model_name = Column(String, nullable=False)
+    probability = Column(Float, nullable=False)
+    uncertainty = Column(Float)
+    regime = Column(String, nullable=True)
+    polymarket_price = Column(Float)
+    edge = Column(Float)
+    actual_outcome = Column(Integer, nullable=True)
+    features_snapshot = Column(JSONB)
+
+
+class ModelRegistry(Base):
+    __tablename__ = "model_registry"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    model_name = Column(String, nullable=False)
+    version = Column(Integer, nullable=False)
+    trained_at = Column(DateTime(timezone=True), server_default=func.now())
+    training_samples = Column(Integer)
+    train_brier_score = Column(Float)
+    val_brier_score = Column(Float)
+    artifact_path = Column(String)
+    config = Column(JSONB)
+    is_active = Column(Boolean, default=False)
+
+    __table_args__ = (
+        UniqueConstraint("model_name", "version", name="uq_model_version"),
+    )

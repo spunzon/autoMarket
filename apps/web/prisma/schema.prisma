@@ -1,0 +1,62 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Bet {
+  id           String   @id @default(cuid())
+  createdAt    DateTime @default(now())
+  timestamp    DateTime
+  side         String
+  modelProba   Float
+  marketPrice  Float
+  edge         Float
+  betSize      Float
+  betAmount    Float
+  outcome      String?
+  pnl          Float?
+  modelUsed    String
+  confidence   Float
+  contractId   String?
+  isPaperTrade Boolean  @default(true)
+}
+
+model DailyMetric {
+  id          String   @id @default(cuid())
+  date        DateTime @unique
+  totalBets   Int
+  wins        Int
+  losses      Int
+  totalPnl    Float
+  bankroll    Float
+  brierScore  Float
+  avgEdge     Float
+  hitRate     Float
+  sharpeRatio Float?
+}
+
+model UserSettings {
+  id              String  @id @default("default")
+  initialBankroll Float   @default(1000)
+  currentBankroll Float   @default(1000)
+  kellyMultiplier Float   @default(0.25)
+  minEdge         Float   @default(0.05)
+  maxUncertainty  Float   @default(0.15)
+  maxBetsPerDay   Int     @default(10)
+  maxDailyLoss    Float   @default(0.10)
+  isPaperTrading  Boolean @default(true)
+  activeModel     String  @default("ensemble")
+}
+
+model SystemAlert {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  level     String
+  message   String
+  source    String
+  resolved  Boolean  @default(false)
+}
