@@ -14,8 +14,10 @@ if config.config_file_name is not None:
 target_metadata = Base.metadata
 
 # Override sqlalchemy.url from environment variable if available
+# psycopg v3 requires the +psycopg dialect
 database_url = os.environ.get("DATABASE_URL")
 if database_url:
+    database_url = database_url.replace("postgresql://", "postgresql+psycopg://", 1)
     config.set_main_option("sqlalchemy.url", database_url)
 
 

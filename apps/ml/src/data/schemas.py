@@ -40,8 +40,8 @@ class PolymarketData(BaseModel):
     yes_price: float
     no_price: float
     volume: float = 0.0
-    spread: float = 0.0
-    liquidity: float = 0.0
+    spread: float | None = None
+    liquidity: float | None = None
 
 
 class FeatureVector(BaseModel):

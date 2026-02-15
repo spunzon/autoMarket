@@ -362,8 +362,8 @@ class TestPolymarketDataSchema:
             no_price=0.45,
         )
         assert data.volume == 0.0
-        assert data.spread == 0.0
-        assert data.liquidity == 0.0
+        assert data.spread is None
+        assert data.liquidity is None
 
     def test_full_data(self):
         data = PolymarketData(
