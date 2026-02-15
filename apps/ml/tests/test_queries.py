@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import create_engine, select, text
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
 
 from src.data.db.models import Base, RawFunding, RawKline, RawPolymarket
 from src.data.db.queries import (
@@ -49,8 +49,8 @@ def session(engine):
 # Sample data
 # ---------------------------------------------------------------------------
 
-TS1 = datetime(2024, 1, 1, 0, 0, tzinfo=timezone.utc)
-TS2 = datetime(2024, 1, 1, 0, 5, tzinfo=timezone.utc)
+TS1 = datetime(2024, 1, 1, 0, 0, tzinfo=UTC)
+TS2 = datetime(2024, 1, 1, 0, 5, tzinfo=UTC)
 
 
 def _kline(ts: datetime, close: float = 42000.0) -> OHLCVData:
@@ -101,9 +101,7 @@ class TestUpsertKlines:
         count = upsert_klines(session, [_kline(TS1), _kline(TS2)])
         assert count == 2
 
-        rows = session.execute(
-            select(RawKline).order_by(RawKline.timestamp)
-        ).scalars().all()
+        rows = session.execute(select(RawKline).order_by(RawKline.timestamp)).scalars().all()
         assert len(rows) >= 2
 
     def test_upsert_updates_existing(self, session: Session):
@@ -111,9 +109,7 @@ class TestUpsertKlines:
         upsert_klines(session, [_kline(TS1, close=42500.0)])
 
         row = session.execute(
-            select(RawKline).where(
-                RawKline.timestamp == TS1, RawKline.symbol == "BTCUSDT"
-            )
+            select(RawKline).where(RawKline.timestamp == TS1, RawKline.symbol == "BTCUSDT")
         ).scalar_one()
         assert row.close == 42500.0
 
@@ -136,9 +132,7 @@ class TestUpsertFundingRates:
         upsert_funding_rates(session, [_funding(TS1, rate=0.0005)])
 
         row = session.execute(
-            select(RawFunding).where(
-                RawFunding.timestamp == TS1, RawFunding.symbol == "BTCUSDT"
-            )
+            select(RawFunding).where(RawFunding.timestamp == TS1, RawFunding.symbol == "BTCUSDT")
         ).scalar_one()
         assert row.funding_rate == 0.0005
 

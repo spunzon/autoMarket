@@ -2,14 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  LayoutDashboard,
-  TrendingUp,
-  Brain,
-  Settings,
-  Activity,
-  Bitcoin,
-} from "lucide-react";
+import { LayoutDashboard, TrendingUp, Brain, Settings, Activity, Bitcoin } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navItems = [
@@ -27,9 +20,7 @@ export function Sidebar() {
       {/* Brand */}
       <div className="flex h-16 items-center gap-2 border-b border-sidebar-border px-6">
         <Bitcoin className="h-6 w-6 text-primary" />
-        <span className="text-lg font-semibold text-foreground">
-          BTC Predictor
-        </span>
+        <span className="text-lg font-semibold text-foreground">BTC Predictor</span>
       </div>
 
       {/* Navigation */}

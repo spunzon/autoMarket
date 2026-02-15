@@ -19,8 +19,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import signal
-import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -39,7 +38,7 @@ KLINE_LOOKBACK_MINUTES = 10
 async def collect_tick() -> None:
     """Single collection cycle: fetch from Binance + write to DB."""
     collector = BinanceCollector()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     start = now - timedelta(minutes=KLINE_LOOKBACK_MINUTES)
 
     # -- Klines --------------------------------------------------------
@@ -108,9 +107,7 @@ def run_worker() -> None:
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
-    logger.info(
-        "Starting collector worker (interval=%dm)", COLLECTION_INTERVAL_MINUTES
-    )
+    logger.info("Starting collector worker (interval=%dm)", COLLECTION_INTERVAL_MINUTES)
 
     scheduler = AsyncIOScheduler()
     scheduler.add_job(
@@ -118,12 +115,12 @@ def run_worker() -> None:
         trigger="interval",
         minutes=COLLECTION_INTERVAL_MINUTES,
         id="collect_tick",
-        next_run_time=datetime.now(timezone.utc),  # run immediately on start
+        next_run_time=datetime.now(UTC),  # run immediately on start
     )
 
     loop = asyncio.new_event_loop()
 
-    def _shutdown(signum, frame):  # noqa: ANN001, ANN202
+    def _shutdown(signum, frame):
         logger.info("Received signal %s, shutting down", signum)
         scheduler.shutdown(wait=False)
         loop.stop()

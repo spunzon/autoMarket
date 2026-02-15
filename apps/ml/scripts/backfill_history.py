@@ -19,9 +19,9 @@ import asyncio
 import logging
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from src.data.collectors.binance import BinanceCollector, MAX_KLINES_PER_REQUEST
+from src.data.collectors.binance import MAX_KLINES_PER_REQUEST, BinanceCollector
 from src.data.db.queries import upsert_klines
 from src.data.db.session import SessionLocal
 
@@ -81,9 +81,7 @@ async def backfill_interval(
 
     Returns total number of candles upserted.
     """
-    est_candles = _estimate_candles(
-        int((end - start).total_seconds() / 86400), interval
-    )
+    est_candles = _estimate_candles(int((end - start).total_seconds() / 86400), interval)
     est_pages = _estimate_pages(est_candles)
 
     current_start = start
@@ -122,9 +120,7 @@ async def backfill_interval(
 
             # Advance past the last candle to avoid duplicates
             last_ts = batch[-1].timestamp
-            current_start = datetime.fromtimestamp(
-                last_ts.timestamp() + 0.001, tz=timezone.utc
-            )
+            current_start = datetime.fromtimestamp(last_ts.timestamp() + 0.001, tz=UTC)
 
             # Binance returned fewer than requested → we've reached the end
             if len(batch) < MAX_KLINES_PER_REQUEST:
@@ -136,10 +132,7 @@ async def backfill_interval(
         # Final progress line
         bar = _progress_bar(page, page)
         print(
-            f"\r  {interval} {bar}  "
-            f"page {page}/{page}  "
-            f"{total_upserted:>7,} candles  "
-            f"{'DONE':>30}",
+            f"\r  {interval} {bar}  page {page}/{page}  {total_upserted:>7,} candles  {'DONE':>30}",
         )
     finally:
         session.close()
@@ -149,14 +142,11 @@ async def backfill_interval(
 
 async def run_backfill(days: int, intervals: list[str], symbol: str) -> None:
     """Main backfill orchestrator."""
-    end = datetime.now(timezone.utc)
+    end = datetime.now(UTC)
     start = end - timedelta(days=days)
 
     print(f"Backfill: {symbol} | {days} days | intervals: {', '.join(intervals)}")
-    print(
-        f"Range: {start.strftime('%Y-%m-%d %H:%M UTC')} "
-        f"-> {end.strftime('%Y-%m-%d %H:%M UTC')}"
-    )
+    print(f"Range: {start.strftime('%Y-%m-%d %H:%M UTC')} -> {end.strftime('%Y-%m-%d %H:%M UTC')}")
     print()
 
     collector = BinanceCollector(symbol=symbol)
