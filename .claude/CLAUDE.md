@@ -51,6 +51,7 @@ docs/        → All detailed documentation (see below)
 | [`docs/decisions/`](../docs/decisions/) | Architecture Decision Records (ADRs) |
 | [`docs/plans/active/`](../docs/plans/active/) | Current execution plans |
 | [`docs/plans/completed/`](../docs/plans/completed/) | Completed sprint summaries |
+| [`docs/humans/`](../docs/humans/) | Guides for human contributors |
 
 ## Sprint Status
 
