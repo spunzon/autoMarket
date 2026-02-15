@@ -35,10 +35,17 @@ docs/        → All detailed documentation (see below)
 2. Check docs/plans/active/ for current plan
 3. Read relevant docs/domains/ for context
 4. Execute plan steps
-5. Run `make validate`
-6. Open PR
-7. If escalation needed → create GitHub Issue with options + recommendation
+   → After EACH step (or logical group of steps), update the plan's Progress Log
+   → Mark resolved decisions and validation checkboxes as you go
+5. Run integration tests against Docker (not just unit tests with synthetic data)
+   → If failures: debug, fix, re-run, document in Progress Log
+6. Run `make validate`
+7. Final Progress Log update + commit
+8. Open PR
+9. If escalation needed → create GitHub Issue with options + recommendation
 ```
+
+**Critical:** The plan's Progress Log is the source of truth for what happened. Update it continuously, not at the end. Every commit that advances a plan MUST include a Progress Log update.
 
 ## Documentation Map
 
