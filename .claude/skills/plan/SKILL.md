@@ -124,6 +124,25 @@ Use this structure (from the project's template):
 - [ ] `make validate` passes
 - [ ] <specific, mechanically verifiable criteria>
 
+## Integration Testing
+
+<Describe real integration tests that must run against Docker services (DB, APIs, workers).
+Each plan MUST include at least one integration test step that exercises the new code
+end-to-end against real infrastructure — not just unit tests with mocked/synthetic data.>
+
+- [ ] <e.g., "Run collector tick and verify feature row written to DB with 40 keys">
+- [ ] <e.g., "Run backfill script against historical data, verify N rows inserted">
+- [ ] <e.g., "Query DB to confirm data types, null counts, and value ranges">
+
+**If any integration test fails, the executing agent MUST:**
+1. Capture the full error output (traceback, logs)
+2. Identify root cause — read the failing code, check DB state, inspect data
+3. Fix the issue and re-run the failing test
+4. Repeat until all integration tests pass
+5. Document the failure and fix in the Progress Log
+
+Do NOT mark the plan as complete if integration tests have not been run and passed.
+
 ## Escalation Items
 
 <Design decisions that came up during planning and need human input during execution. Remove section if none.>
@@ -156,3 +175,4 @@ After writing the file, tell the user:
 - **Every behavior must be explicit.** "Handle errors gracefully" is not a behavior. "Catch `httpx.TimeoutException`, log with structlog, return empty list, do not retry" is.
 - **The plan filename should be descriptive:** `sprint-2-features-edge-analysis.md`, not `plan.md`.
 - **Use the existing codebase patterns.** If collectors use tenacity for retries, new collectors should too. If tests use `_mock_response()`, new tests should follow the same pattern.
+- **Every plan MUST include an Integration Testing section.** Unit tests with synthetic data are not enough. The plan must specify real end-to-end tests that run against Docker services (DB, APIs, workers, scripts). If integration tests fail during execution, the agent must debug and fix before marking the plan complete — never skip this step.

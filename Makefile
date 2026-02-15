@@ -1,4 +1,5 @@
-.PHONY: up down lint lint-fix typecheck format test test-ml test-web structural-tests validate
+.PHONY: up down lint lint-fix typecheck format test test-ml test-web structural-tests validate \
+       logs logs-ml logs-web logs-db logs-redis smoke status
 
 # --- Docker ---
 up:
@@ -12,6 +13,36 @@ build:
 
 logs:
 	docker compose logs -f --tail 50
+
+logs-ml:
+	docker compose logs -f --tail 50 ml-api
+
+logs-web:
+	docker compose logs -f --tail 50 web
+
+logs-db:
+	docker compose logs -f --tail 50 db
+
+logs-redis:
+	docker compose logs -f --tail 50 redis
+
+# --- Agent feedback loop ---
+status:
+	@docker compose ps
+	@echo ""
+	@echo "--- Health ---"
+	@curl -sf http://localhost:8000/api/v1/health | python3 -m json.tool 2>/dev/null || echo "ml-api: UNREACHABLE"
+	@curl -sf http://localhost:3000/api/health | python3 -m json.tool 2>/dev/null || echo "web: UNREACHABLE"
+
+smoke:
+	@echo "Checking ml-api..."
+	@curl -sf http://localhost:8000/api/v1/health > /dev/null && echo "  ml-api: OK" || echo "  ml-api: FAIL"
+	@echo "Checking web..."
+	@curl -sf http://localhost:3000/api/health > /dev/null && echo "  web: OK" || echo "  web: FAIL"
+	@echo "Checking db..."
+	@docker compose exec -T db pg_isready -U user -d predictor > /dev/null 2>&1 && echo "  db: OK" || echo "  db: FAIL"
+	@echo "Checking redis..."
+	@docker compose exec -T redis redis-cli ping > /dev/null 2>&1 && echo "  redis: OK" || echo "  redis: FAIL"
 
 # --- Python (ml-api) ---
 lint-py:
