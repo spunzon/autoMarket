@@ -9,8 +9,7 @@ interface BtcTicker {
   quoteVolume: string;
 }
 
-const BINANCE_TICKER_URL =
-  "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT";
+const BINANCE_TICKER_URL = "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT";
 
 const fetcher = (url: string) => fetch(url).then((res) => res.json());
 

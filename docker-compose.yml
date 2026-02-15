@@ -25,6 +25,7 @@ services:
       - ./apps/ml/src:/app/src
       - ./apps/ml/tests:/app/tests
       - ./apps/ml/scripts:/app/scripts
+      - ./apps/ml/pyproject.toml:/app/pyproject.toml
       - ml-models:/app/models
     environment:
       - DATABASE_URL=postgresql://user:pass@db:5432/predictor

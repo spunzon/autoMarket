@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -37,10 +37,11 @@ CLOB_BASE_URL = "https://clob.polymarket.com"
 BTC_HOURLY_SERIES_ID = "10114"
 
 
-def _parse_json_field(value: Any) -> list:
+def _parse_json_field(value: Any) -> list[Any]:
     """Parse a field that may be a JSON-encoded string or already a list."""
     if isinstance(value, str):
-        return json.loads(value)
+        result: list[Any] = json.loads(value)
+        return result
     if isinstance(value, list):
         return value
     return []
@@ -55,9 +56,7 @@ def _parse_outcome_prices(market: dict[str, Any]) -> dict[str, float]:
     outcomes = _parse_json_field(market.get("outcomes", "[]"))
     prices = _parse_json_field(market.get("outcomePrices", "[]"))
 
-    price_map = {
-        name.lower(): float(price) for name, price in zip(outcomes, prices)
-    }
+    price_map = {name.lower(): float(price) for name, price in zip(outcomes, prices, strict=False)}
 
     return {
         "up": price_map.get("up", price_map.get("yes", 0.0)),
@@ -111,7 +110,7 @@ class PolymarketCollector:
             resp.raise_for_status()
 
         events = resp.json()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         results: list[PolymarketData] = []
 
         for event in events:
@@ -135,9 +134,7 @@ class PolymarketCollector:
                     )
                 )
             except (KeyError, ValueError, IndexError) as exc:
-                logger.warning(
-                    "Skipping malformed market %s: %s", market.get("id"), exc
-                )
+                logger.warning("Skipping malformed market %s: %s", market.get("id"), exc)
                 continue
 
         return results
@@ -162,9 +159,7 @@ class PolymarketCollector:
             Dict with bids, asks, best_bid, best_ask, spread.
         """
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            resp = await client.get(
-                f"{CLOB_BASE_URL}/book", params={"token_id": token_id}
-            )
+            resp = await client.get(f"{CLOB_BASE_URL}/book", params={"token_id": token_id})
             resp.raise_for_status()
 
         data = resp.json()
@@ -173,11 +168,7 @@ class PolymarketCollector:
 
         best_bid = float(bids[0]["price"]) if bids else 0.0
         best_ask = float(asks[0]["price"]) if asks else 0.0
-        spread = (
-            round(best_ask - best_bid, 4)
-            if (best_bid > 0 and best_ask > 0)
-            else 0.0
-        )
+        spread = round(best_ask - best_bid, 4) if (best_bid > 0 and best_ask > 0) else 0.0
 
         return {
             "bids": bids,
@@ -218,10 +209,9 @@ class PolymarketCollector:
             params["endTs"] = end_ts
 
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            resp = await client.get(
-                f"{CLOB_BASE_URL}/prices-history", params=params
-            )
+            resp = await client.get(f"{CLOB_BASE_URL}/prices-history", params=params)
             resp.raise_for_status()
 
         data = resp.json()
-        return data.get("history", [])
+        history: list[dict[str, Any]] = data.get("history", [])
+        return history

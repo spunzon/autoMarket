@@ -39,21 +39,12 @@ export async function GET() {
     redisStatus = "unhealthy";
   }
 
-  const allHealthy =
-    mlStatus === "healthy" &&
-    dbStatus === "healthy" &&
-    redisStatus === "healthy";
+  const allHealthy = mlStatus === "healthy" && dbStatus === "healthy" && redisStatus === "healthy";
 
   const allUnhealthy =
-    mlStatus === "unhealthy" &&
-    dbStatus === "unhealthy" &&
-    redisStatus === "unhealthy";
+    mlStatus === "unhealthy" && dbStatus === "unhealthy" && redisStatus === "unhealthy";
 
-  const overall = allHealthy
-    ? "healthy"
-    : allUnhealthy
-      ? "unhealthy"
-      : "degraded";
+  const overall = allHealthy ? "healthy" : allUnhealthy ? "unhealthy" : "degraded";
 
   return NextResponse.json({
     status: overall,

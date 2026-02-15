@@ -94,6 +94,4 @@ class ModelRegistry(Base):
     config = Column(JSONB)
     is_active = Column(Boolean, default=False)
 
-    __table_args__ = (
-        UniqueConstraint("model_name", "version", name="uq_model_version"),
-    )
+    __table_args__ = (UniqueConstraint("model_name", "version", name="uq_model_version"),)
