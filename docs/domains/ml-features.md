@@ -88,26 +88,58 @@ Feature engineering layer transforms raw market data into ML-ready vectors. All 
 | `is_market_close_hour` | 20:00-21:00 (NYSE close) |
 | `is_weekend` | Saturday-Sunday |
 
+## Polymarket Features (`src/features/polymarket_features.py`)
+
+| Feature | Formula | Note |
+|---------|---------|------|
+| `pm_market_price` | Latest yes_price | Current market probability |
+| `pm_spread` | Latest spread | Market liquidity indicator |
+| `pm_volume_24h` | Latest volume | Market activity |
+| `pm_price_momentum` | yes_price[-1] - yes_price[-4] | 4-point price change |
+| `pm_market_vs_naive` | yes_price - 0.5 | Deviation from 50/50 |
+
+Optional — controlled by `FeatureConfig.include_polymarket`. When disabled, these 5 features are excluded.
+
 ## Pipeline (`src/features/pipeline.py`)
 
-### FeaturePipeline class
+### Feature counts
+
+| Config | Features |
+|--------|----------|
+| `include_polymarket=True` | 40 (15 price + 10 volume + 10 temporal + 5 polymarket) |
+| `include_polymarket=False` | 35 (15 price + 10 volume + 10 temporal) |
+
+### FeaturePipeline API
 ```python
 class FeaturePipeline:
-    def fit(self, df) -> self        # Compute normalization stats
-    def transform(self, df) -> df    # Generate features
-    def fit_transform(self, df) -> df
+    def __init__(self, config: FeatureConfig | None = None)
+    def compute_features_for_hour(self, timestamp, klines_1h, klines_5m, funding_rates, polymarket_data=None) -> dict
+    def fit(self, feature_dicts: list[dict]) -> FeaturePipeline   # Fit RobustScaler
+    def transform(self, feature_dict: dict) -> dict[str, float]   # Normalize, None->0.0
+    def serialize(self) -> bytes                                    # pickle
+    @staticmethod
+    def deserialize(data: bytes) -> FeaturePipeline
 ```
 
 ### Pipeline steps
 1. Receive raw OHLCV + funding + Polymarket DataFrames
-2. Compute features from each group (price, volume, temporal)
-3. Create **target**: `1 if close[t+1h] > close[t] else 0` (only for training)
-4. Drop NaN rows (insufficient history at start)
-5. Optional normalization (RobustScaler recommended)
-6. Store in `features` table (JSONB)
+2. Compute features from each group (price, volume, temporal, polymarket)
+3. Create **target**: `1 if close[t+1h] > close[t] else 0` (only for training, via `compute_target()`)
+4. Features with insufficient history return `None`
+5. Optional normalization via `fit()` + `transform()` (RobustScaler, `None` filled with 0.0)
+6. Store raw features in `features` table (JSONB) — normalization deferred to Sprint 3
+
+### Backfill
+
+```bash
+docker compose exec ml-api python scripts/backfill_features.py
+docker compose exec ml-api python scripts/backfill_features.py --skip-first 168
+```
+
+Backfill stores **raw (unnormalized)** features with computed targets. Normalization is applied during training.
 
 ### Constraints
 - Serializable via pickle for production reuse
 - No data leakage: no feature should correlate >0.9 with target
 - Refit normalization on each walk-forward fold
-- Log number of dropped NaN rows
+- `None` values for insufficient history (not imputed during storage)

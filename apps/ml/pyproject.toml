@@ -19,6 +19,8 @@ dependencies = [
     "tenacity>=9.0",
     # Scheduling
     "apscheduler>=3.10,<4.0",
+    # ML (core — needed by feature pipeline)
+    "scikit-learn>=1.6",
     # Logging
     "structlog>=24.4",
     # Cache
