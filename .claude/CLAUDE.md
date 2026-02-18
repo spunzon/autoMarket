@@ -1,54 +1,82 @@
-# autoMarket — Agent Context
+# Polymarket BTC Hourly Predictor
 
-## What is this
-Polymarket BTC Hourly Predictor. Predicts BTC up/down in next hour, compares with Polymarket market price, bets when positive expected value.
+BTC hourly up/down prediction system for Polymarket. Bet when model edge > market price.
 
-**Core principle:** Predict BETTER than market consensus, not perfectly.
+## Quick Start
 
-## Commands
-
-| Action | Command |
-|--------|---------|
-| Start all | `docker compose up` |
-| Rebuild | `DOCKER_BUILDKIT=0 docker compose build` |
-| Test Python | `docker compose exec ml-api python -m pytest tests/ -v` |
-| Lint web | `cd apps/web && npx eslint .` |
-| Health ML | `curl http://localhost:8000/api/v1/health` |
-| Health Web | `curl http://localhost:3000/api/health` |
-| Backfill | `docker compose exec ml-api python scripts/backfill_history.py` |
-| Prisma migrate | `docker compose exec web npx prisma migrate dev` |
-| Alembic migrate | `docker compose exec ml-api alembic upgrade head` |
+```bash
+make up              # Start all services (docker compose)
+make validate        # THE one command: lint + typecheck + test + structural-tests
+make lint-fix        # Auto-fix Python (ruff) + Web (prettier)
+make test            # Run all tests
+```
 
 ## Structure
 
 ```
-apps/web/     → Next.js 16.1 (frontend + BFF), Prisma, Tailwind v4
-apps/ml/      → FastAPI (ML pipeline + data collection), SQLAlchemy
-infra/        → Docker Compose, future Terraform (Hetzner)
-docs/         → Architecture, conventions, quality, decisions
+apps/ml/     → Python 3.11, FastAPI — ML pipeline, data collection, inference
+apps/web/    → Next.js 16, React 19 — Dashboard + BFF
+infra/       → Docker, DB init scripts
+docs/        → All detailed documentation (see below)
 ```
 
-## Key docs (read these for context)
-- Architecture: `docs/ARCHITECTURE.md`
-- Conventions: `docs/conventions.md`
-- Quality state: `docs/quality.md`
-- Decisions: `docs/decisions/`
-- Sprint plan: `PLAN_PROYECTO_V2.md`
-- Version pinning: `VERSIONES_COMPATIBILIDAD.md`
+## Critical Conventions
 
-## Current state
-- **Sprint 0-1:** Complete (scaffolding + data pipeline + dashboard)
-- **Sprint 2-5:** Pending (features, models, evaluation, decision, deploy)
-- **53 Python tests** passing
-- **0 TypeScript tests**
-- **No CI/CD** yet
+1. **SQLAlchemy dialect:** `postgresql+psycopg://` (psycopg v3, NOT psycopg2)
+2. **Tailwind v4:** CSS-first config via `@theme` in `globals.css`, no `tailwind.config.ts`
+3. **Recharts 2.15+** (NOT v3), **SWR** (NOT Redux), **APScheduler** (NOT Celery)
+4. **DB ownership:** Prisma → web tables, SQLAlchemy → data/ML tables (same DB, disjoint)
+5. **No file >300 lines**, no `import *`, dependency flow: data→features→models→decision→api
 
-## Critical constraints
-- Docker Compose is the canonical environment — everything runs inside containers
-- SQLAlchemy dialect: `postgresql+psycopg://` (v3), NOT `postgresql://`
-- Prisma owns web tables, SQLAlchemy owns ML tables, same DB
-- Tailwind v4: CSS-first config via `@theme`, no `tailwind.config.ts`
-- APScheduler for background tasks, NOT Celery
-- SWR for data fetching, NOT Redux
-- Recharts 2.x, NOT v3
-- See `VERSIONES_COMPATIBILIDAD.md` for all pinned versions
+## Agent Workflow
+
+```
+1. Read this file
+2. Check docs/plans/active/ for current plan
+3. Read relevant docs/domains/ for context
+4. Execute plan steps
+   → After EACH step (or logical group of steps), update the plan's Progress Log
+   → Mark resolved decisions and validation checkboxes as you go
+5. Run integration tests against Docker (not just unit tests with synthetic data)
+   → If failures: debug, fix, re-run, document in Progress Log
+6. Run `make validate`
+7. Final Progress Log update + commit
+8. Open PR
+9. If escalation needed → create GitHub Issue with options + recommendation
+```
+
+**Critical:** The plan's Progress Log is the source of truth for what happened. Update it continuously, not at the end. Every commit that advances a plan MUST include a Progress Log update.
+
+## Documentation Map
+
+| Doc | Content |
+|-----|---------|
+| [`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) | Domain map, layers, dependency rules, DB ownership |
+| [`docs/conventions.md`](../docs/conventions.md) | Code style, pinned versions, golden principles, escalation protocol |
+| [`docs/quality.md`](../docs/quality.md) | Quality scorecard, validation tools |
+| [`docs/domains/`](../docs/domains/) | Per-domain specs: data-pipeline, dashboard, ml-features, decision-layer |
+| [`docs/decisions/`](../docs/decisions/) | Architecture Decision Records (ADRs) |
+| [`docs/plans/active/`](../docs/plans/active/) | Current execution plans |
+| [`docs/plans/completed/`](../docs/plans/completed/) | Completed sprint summaries |
+| [`docs/humans/`](../docs/humans/) | Guides for human contributors |
+
+## Sprint Status
+
+| Sprint | Focus | Status |
+|--------|-------|--------|
+| 0-1 | Scaffolding + Data Pipeline + Dashboard | **Done** |
+| 2 | Features + Edge Analysis | Pending |
+| 3 | Models + Evaluation | Pending |
+| 4 | Decision Layer + Paper Trading | Pending |
+| 5 | Infrastructure + Deploy | Pending |
+
+## Other Commands
+
+```bash
+make up / make down                    # Docker compose up/down
+make build                             # Rebuild containers
+make logs                              # Tail logs
+docker compose exec web npx prisma migrate dev    # Prisma migrations
+docker compose exec ml-api alembic upgrade head   # Alembic migrations
+docker compose exec ml-api python scripts/backfill_history.py  # Backfill data
+```

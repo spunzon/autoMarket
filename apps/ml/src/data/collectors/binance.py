@@ -11,7 +11,7 @@ Endpoints:
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -37,14 +37,12 @@ def _ms(dt: datetime) -> int:
     return int(dt.timestamp() * 1000)
 
 
-def _parse_kline(
-    raw: list[Any], symbol: str = DEFAULT_SYMBOL, interval: str = "5m"
-) -> OHLCVData:
+def _parse_kline(raw: list[Any], symbol: str = DEFAULT_SYMBOL, interval: str = "5m") -> OHLCVData:
     """Parse a single Binance kline array into OHLCVData."""
     volume = float(raw[5])
     taker_buy_vol = float(raw[9])
     return OHLCVData(
-        timestamp=datetime.fromtimestamp(raw[0] / 1000, tz=timezone.utc),
+        timestamp=datetime.fromtimestamp(raw[0] / 1000, tz=UTC),
         symbol=symbol,
         interval=interval,
         open=float(raw[1]),
@@ -141,13 +139,9 @@ class BinanceCollector:
             all_klines.extend(batch)
             # Move start to 1ms after the last candle to avoid duplicates
             last_ts = batch[-1].timestamp
-            current_start = datetime.fromtimestamp(
-                last_ts.timestamp() + 0.001, tz=timezone.utc
-            )
+            current_start = datetime.fromtimestamp(last_ts.timestamp() + 0.001, tz=UTC)
 
-            logger.debug(
-                "Fetched %d klines, total so far: %d", len(batch), len(all_klines)
-            )
+            logger.debug("Fetched %d klines, total so far: %d", len(batch), len(all_klines))
 
             # Binance returned fewer than requested → we've reached the end
             if len(batch) < MAX_KLINES_PER_REQUEST:
@@ -170,9 +164,7 @@ class BinanceCollector:
         params: dict[str, Any] = {"symbol": self.symbol, "limit": 1}
 
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            resp = await client.get(
-                f"{FUTURES_BASE_URL}/fapi/v1/fundingRate", params=params
-            )
+            resp = await client.get(f"{FUTURES_BASE_URL}/fapi/v1/fundingRate", params=params)
             resp.raise_for_status()
 
         data = resp.json()
@@ -181,9 +173,7 @@ class BinanceCollector:
 
         entry = data[0]
         return FundingRateData(
-            timestamp=datetime.fromtimestamp(
-                int(entry["fundingTime"]) / 1000, tz=timezone.utc
-            ),
+            timestamp=datetime.fromtimestamp(int(entry["fundingTime"]) / 1000, tz=UTC),
             symbol=self.symbol,
             funding_rate=float(entry["fundingRate"]),
             mark_price=float(entry.get("markPrice", 0)),
@@ -210,17 +200,13 @@ class BinanceCollector:
             params["endTime"] = _ms(end_time)
 
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            resp = await client.get(
-                f"{FUTURES_BASE_URL}/fapi/v1/fundingRate", params=params
-            )
+            resp = await client.get(f"{FUTURES_BASE_URL}/fapi/v1/fundingRate", params=params)
             resp.raise_for_status()
 
         data = resp.json()
         return [
             FundingRateData(
-                timestamp=datetime.fromtimestamp(
-                    int(entry["fundingTime"]) / 1000, tz=timezone.utc
-                ),
+                timestamp=datetime.fromtimestamp(int(entry["fundingTime"]) / 1000, tz=UTC),
                 symbol=self.symbol,
                 funding_rate=float(entry["fundingRate"]),
                 mark_price=float(entry.get("markPrice", 0)),

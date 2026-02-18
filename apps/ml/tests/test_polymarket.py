@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -217,9 +217,7 @@ class TestFetchActiveBtcMarkets:
     @pytest.mark.asyncio
     async def test_multiple_events(self):
         collector = PolymarketCollector()
-        mock_resp = _mock_response(
-            [SAMPLE_GAMMA_EVENT, SAMPLE_GAMMA_EVENT_LIST_FORMAT]
-        )
+        mock_resp = _mock_response([SAMPLE_GAMMA_EVENT, SAMPLE_GAMMA_EVENT_LIST_FORMAT])
 
         with patch("src.data.collectors.polymarket.httpx.AsyncClient") as MockClient:
             instance = AsyncMock()
@@ -356,7 +354,7 @@ class TestFetchMarketHistory:
 class TestPolymarketDataSchema:
     def test_valid_data(self):
         data = PolymarketData(
-            timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            timestamp=datetime(2024, 1, 1, tzinfo=UTC),
             contract_id="0xabc123",
             yes_price=0.55,
             no_price=0.45,
@@ -367,7 +365,7 @@ class TestPolymarketDataSchema:
 
     def test_full_data(self):
         data = PolymarketData(
-            timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            timestamp=datetime(2024, 1, 1, tzinfo=UTC),
             contract_id="0xabc123",
             yes_price=0.55,
             no_price=0.45,

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -13,7 +13,7 @@ from src.workers.collector import collect_tick
 
 def _sample_kline() -> OHLCVData:
     return OHLCVData(
-        timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        timestamp=datetime(2024, 1, 1, tzinfo=UTC),
         open=42000.0,
         high=42100.0,
         low=41900.0,
@@ -24,14 +24,14 @@ def _sample_kline() -> OHLCVData:
 
 def _sample_funding() -> FundingRateData:
     return FundingRateData(
-        timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        timestamp=datetime(2024, 1, 1, tzinfo=UTC),
         funding_rate=0.0001,
     )
 
 
 def _sample_polymarket() -> PolymarketData:
     return PolymarketData(
-        timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        timestamp=datetime(2024, 1, 1, tzinfo=UTC),
         contract_id="0xabc123",
         yes_price=0.55,
         no_price=0.45,
@@ -48,33 +48,19 @@ class TestCollectTick:
         mock_session = MagicMock()
 
         with (
-            patch(
-                "src.workers.collector.BinanceCollector"
-            ) as MockCollector,
-            patch(
-                "src.workers.collector.PolymarketCollector"
-            ) as MockPolyCollector,
-            patch(
-                "src.workers.collector.upsert_klines", return_value=3
-            ) as mock_upsert_k,
-            patch(
-                "src.workers.collector.upsert_funding_rates", return_value=1
-            ) as mock_upsert_f,
-            patch(
-                "src.workers.collector.upsert_polymarket", return_value=2
-            ) as mock_upsert_p,
-            patch(
-                "src.workers.collector.SessionLocal", return_value=mock_session
-            ),
+            patch("src.workers.collector.BinanceCollector") as MockCollector,
+            patch("src.workers.collector.PolymarketCollector") as MockPolyCollector,
+            patch("src.workers.collector.upsert_klines", return_value=3) as mock_upsert_k,
+            patch("src.workers.collector.upsert_funding_rates", return_value=1) as mock_upsert_f,
+            patch("src.workers.collector.upsert_polymarket", return_value=2) as mock_upsert_p,
+            patch("src.workers.collector.SessionLocal", return_value=mock_session),
         ):
             instance = MockCollector.return_value
             instance.fetch_klines = _async_return([_sample_kline()] * 3)
             instance.fetch_funding_rate = _async_return(_sample_funding())
 
             poly_instance = MockPolyCollector.return_value
-            poly_instance.fetch_active_btc_markets = _async_return(
-                [_sample_polymarket()] * 2
-            )
+            poly_instance.fetch_active_btc_markets = _async_return([_sample_polymarket()] * 2)
 
             await collect_tick()
 
@@ -89,33 +75,19 @@ class TestCollectTick:
         mock_session = MagicMock()
 
         with (
-            patch(
-                "src.workers.collector.BinanceCollector"
-            ) as MockCollector,
-            patch(
-                "src.workers.collector.PolymarketCollector"
-            ) as MockPolyCollector,
-            patch(
-                "src.workers.collector.upsert_klines"
-            ) as mock_upsert_k,
-            patch(
-                "src.workers.collector.upsert_funding_rates", return_value=1
-            ) as mock_upsert_f,
-            patch(
-                "src.workers.collector.upsert_polymarket", return_value=2
-            ) as mock_upsert_p,
-            patch(
-                "src.workers.collector.SessionLocal", return_value=mock_session
-            ),
+            patch("src.workers.collector.BinanceCollector") as MockCollector,
+            patch("src.workers.collector.PolymarketCollector") as MockPolyCollector,
+            patch("src.workers.collector.upsert_klines") as mock_upsert_k,
+            patch("src.workers.collector.upsert_funding_rates", return_value=1) as mock_upsert_f,
+            patch("src.workers.collector.upsert_polymarket", return_value=2) as mock_upsert_p,
+            patch("src.workers.collector.SessionLocal", return_value=mock_session),
         ):
             instance = MockCollector.return_value
             instance.fetch_klines = _async_raise(RuntimeError("network"))
             instance.fetch_funding_rate = _async_return(_sample_funding())
 
             poly_instance = MockPolyCollector.return_value
-            poly_instance.fetch_active_btc_markets = _async_return(
-                [_sample_polymarket()] * 2
-            )
+            poly_instance.fetch_active_btc_markets = _async_return([_sample_polymarket()] * 2)
 
             await collect_tick()
 
@@ -127,12 +99,8 @@ class TestCollectTick:
     async def test_all_failures_handled(self):
         """If all fetches fail, collect_tick should not raise."""
         with (
-            patch(
-                "src.workers.collector.BinanceCollector"
-            ) as MockCollector,
-            patch(
-                "src.workers.collector.PolymarketCollector"
-            ) as MockPolyCollector,
+            patch("src.workers.collector.BinanceCollector") as MockCollector,
+            patch("src.workers.collector.PolymarketCollector") as MockPolyCollector,
             patch("src.workers.collector.upsert_klines") as mock_upsert_k,
             patch("src.workers.collector.upsert_funding_rates") as mock_upsert_f,
             patch("src.workers.collector.upsert_polymarket") as mock_upsert_p,
@@ -143,9 +111,7 @@ class TestCollectTick:
             instance.fetch_funding_rate = _async_raise(RuntimeError("fail"))
 
             poly_instance = MockPolyCollector.return_value
-            poly_instance.fetch_active_btc_markets = _async_raise(
-                RuntimeError("fail")
-            )
+            poly_instance.fetch_active_btc_markets = _async_raise(RuntimeError("fail"))
 
             # Should NOT raise
             await collect_tick()

@@ -25,7 +25,11 @@ function ChartTooltip({
     <div className="rounded-md border border-border bg-card px-3 py-2 text-xs shadow-lg">
       <p className="text-muted-foreground">{label}</p>
       <p className="font-mono font-medium text-foreground">
-        ${payload[0].value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+        $
+        {payload[0].value.toLocaleString(undefined, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}
       </p>
     </div>
   );
@@ -46,9 +50,7 @@ export function PriceChart() {
   if (error || !data || data.length === 0) {
     return (
       <div className="rounded-lg border border-border bg-card p-6">
-        <p className="text-sm text-muted-foreground">
-          Failed to load chart data
-        </p>
+        <p className="text-sm text-muted-foreground">Failed to load chart data</p>
       </div>
     );
   }
@@ -64,9 +66,7 @@ export function PriceChart() {
 
   return (
     <div className="rounded-lg border border-border bg-card p-6">
-      <h2 className="mb-4 text-sm font-medium text-muted-foreground">
-        BTC Price — Last 24 Hours
-      </h2>
+      <h2 className="mb-4 text-sm font-medium text-muted-foreground">BTC Price — Last 24 Hours</h2>
       <ResponsiveContainer width="100%" height={300}>
         <AreaChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
           <defs>
@@ -75,11 +75,7 @@ export function PriceChart() {
               <stop offset="100%" stopColor={strokeColor} stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid
-            strokeDasharray="3 3"
-            stroke="var(--border)"
-            vertical={false}
-          />
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
           <XAxis
             dataKey="time"
             tick={{ fontSize: 11, fill: "var(--muted-foreground)" }}

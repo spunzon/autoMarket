@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from src.data.db.models import RawFunding, RawKline, RawPolymarket
+from src.data.db.models import Feature, RawFunding, RawKline, RawPolymarket
 from src.data.schemas import FundingRateData, OHLCVData, PolymarketData
 
 logger = logging.getLogger(__name__)
@@ -160,3 +160,66 @@ def get_latest_kline_timestamp(
     stmt = stmt.order_by(RawKline.timestamp.desc()).limit(1)
     row = session.execute(stmt).scalar_one_or_none()
     return row
+
+
+def get_klines(
+    session: Session,
+    symbol: str = "BTCUSDT",
+    interval: str = "1h",
+    since: datetime | None = None,
+    until: datetime | None = None,
+) -> list[RawKline]:
+    """Return klines ordered by timestamp ASC, optionally filtered by time range."""
+    stmt = select(RawKline).where(RawKline.symbol == symbol, RawKline.interval == interval)
+    if since is not None:
+        stmt = stmt.where(RawKline.timestamp >= since)
+    if until is not None:
+        stmt = stmt.where(RawKline.timestamp <= until)
+    stmt = stmt.order_by(RawKline.timestamp.asc())
+    return list(session.execute(stmt).scalars().all())
+
+
+def get_funding_rates(
+    session: Session,
+    symbol: str = "BTCUSDT",
+    since: datetime | None = None,
+) -> list[RawFunding]:
+    """Return funding rates ordered by timestamp ASC."""
+    stmt = select(RawFunding).where(RawFunding.symbol == symbol)
+    if since is not None:
+        stmt = stmt.where(RawFunding.timestamp >= since)
+    stmt = stmt.order_by(RawFunding.timestamp.asc())
+    return list(session.execute(stmt).scalars().all())
+
+
+def get_polymarket_snapshots(
+    session: Session,
+    since: datetime | None = None,
+) -> list[RawPolymarket]:
+    """Return Polymarket snapshots ordered by timestamp ASC."""
+    stmt = select(RawPolymarket)
+    if since is not None:
+        stmt = stmt.where(RawPolymarket.timestamp >= since)
+    stmt = stmt.order_by(RawPolymarket.timestamp.asc())
+    return list(session.execute(stmt).scalars().all())
+
+
+def upsert_feature(
+    session: Session,
+    timestamp: datetime,
+    features_json: dict,
+    target: int | None = None,
+) -> None:
+    """Upsert a feature row. ON CONFLICT (timestamp) DO UPDATE."""
+    values = {
+        "timestamp": timestamp,
+        "feature_data": features_json,
+        "target": target,
+    }
+    stmt = pg_insert(Feature).values(values)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["timestamp"],
+        set_={"feature_data": stmt.excluded.feature_data, "target": stmt.excluded.target},
+    )
+    session.execute(stmt)
+    session.commit()

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -90,8 +90,8 @@ class TestParseKline:
 
     def test_timestamp_is_utc(self):
         result = _parse_kline(SAMPLE_KLINE_RAW)
-        assert result.timestamp.tzinfo == timezone.utc
-        assert result.timestamp == datetime(2024, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+        assert result.timestamp.tzinfo == UTC
+        assert result.timestamp == datetime(2024, 1, 1, 0, 0, 0, tzinfo=UTC)
 
     def test_taker_sell_volume_derived(self):
         result = _parse_kline(SAMPLE_KLINE_RAW)
@@ -153,11 +153,9 @@ class TestFetchKlines:
             instance.__aexit__ = AsyncMock(return_value=False)
             MockClient.return_value = instance
 
-            start = datetime(2024, 1, 1, tzinfo=timezone.utc)
-            end = datetime(2024, 1, 2, tzinfo=timezone.utc)
-            await collector.fetch_klines(
-                interval="1h", start_time=start, end_time=end
-            )
+            start = datetime(2024, 1, 1, tzinfo=UTC)
+            end = datetime(2024, 1, 2, tzinfo=UTC)
+            await collector.fetch_klines(interval="1h", start_time=start, end_time=end)
 
             call_kwargs = instance.get.call_args
             params = call_kwargs.kwargs.get("params") or call_kwargs[1].get("params")
@@ -192,8 +190,8 @@ class TestFetchKlinesPaginated:
             return [_parse_kline(SAMPLE_KLINE_RAW)]
 
         with patch.object(collector, "fetch_klines", side_effect=mock_fetch_klines):
-            start = datetime(2024, 1, 1, tzinfo=timezone.utc)
-            end = datetime(2024, 1, 1, 0, 5, tzinfo=timezone.utc)
+            start = datetime(2024, 1, 1, tzinfo=UTC)
+            end = datetime(2024, 1, 1, 0, 5, tzinfo=UTC)
             result = await collector.fetch_klines_paginated("5m", start, end)
 
         assert len(result) == 1
@@ -212,8 +210,8 @@ class TestFetchKlinesPaginated:
             return [_parse_kline(SAMPLE_KLINE_RAW_2)] * 50
 
         with patch.object(collector, "fetch_klines", side_effect=mock_fetch_klines):
-            start = datetime(2024, 1, 1, tzinfo=timezone.utc)
-            end = datetime(2024, 1, 5, tzinfo=timezone.utc)
+            start = datetime(2024, 1, 1, tzinfo=UTC)
+            end = datetime(2024, 1, 5, tzinfo=UTC)
             result = await collector.fetch_klines_paginated("5m", start, end)
 
         assert len(result) == 1050
@@ -238,7 +236,7 @@ class TestFetchFundingRate:
         assert isinstance(result, FundingRateData)
         assert result.funding_rate == 0.000125
         assert result.mark_price == 42100.00
-        assert result.timestamp.tzinfo == timezone.utc
+        assert result.timestamp.tzinfo == UTC
 
     @pytest.mark.asyncio
     async def test_empty_response_returns_none(self):
@@ -308,7 +306,7 @@ class TestFetch24hStats:
 class TestOHLCVDataSchema:
     def test_valid_data(self):
         data = OHLCVData(
-            timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            timestamp=datetime(2024, 1, 1, tzinfo=UTC),
             open=42000.0,
             high=42150.0,
             low=41900.0,
@@ -320,7 +318,7 @@ class TestOHLCVDataSchema:
 
     def test_defaults(self):
         data = OHLCVData(
-            timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            timestamp=datetime(2024, 1, 1, tzinfo=UTC),
             open=1.0,
             high=2.0,
             low=0.5,
@@ -334,7 +332,7 @@ class TestOHLCVDataSchema:
 class TestFundingRateDataSchema:
     def test_valid_data(self):
         data = FundingRateData(
-            timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            timestamp=datetime(2024, 1, 1, tzinfo=UTC),
             funding_rate=0.0001,
         )
         assert data.symbol == "BTCUSDT"

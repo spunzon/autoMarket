@@ -16,6 +16,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   ml-api:
     build: ./apps/ml
@@ -25,6 +31,7 @@ services:
       - ./apps/ml/src:/app/src
       - ./apps/ml/tests:/app/tests
       - ./apps/ml/scripts:/app/scripts
+      - ./apps/ml/pyproject.toml:/app/pyproject.toml
       - ml-models:/app/models
     environment:
       - DATABASE_URL=postgresql://user:pass@db:5432/predictor
@@ -37,6 +44,12 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/api/v1/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
   db:
     image: timescale/timescaledb:latest-pg17

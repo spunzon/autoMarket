@@ -1,87 +1,56 @@
-# Arquitectura
+# Architecture
 
-## Visión general
+## Domain Map
 
-Sistema de predicción para contratos horarios de BTC en Polymarket. Predice si BTC sube o baja en la próxima hora, compara con el precio de mercado de Polymarket, y apuesta cuando hay valor esperado positivo.
+Prediction system for Bitcoin hourly contracts on Polymarket. Predicts whether BTC goes up or down in the next hour, compares with market price, and bets when there is positive expected value.
 
-**Principio core:** No necesitamos predecir Bitcoin perfectamente. Necesitamos predecir MEJOR que el consenso del mercado reflejado en el precio de Polymarket.
+**Core principle:** We don't need to predict Bitcoin perfectly — just BETTER than the Polymarket consensus.
 
-```
-┌──────────────────────────────────────────────────┐
-│                Docker Compose                     │
-│                                                   │
-│  ┌─────────────┐    ┌──────────────────────┐      │
-│  │   Next.js   │◄──►│   Python ML API      │      │
-│  │  (frontend  │    │   (FastAPI)           │      │
-│  │   + BFF)    │    │   - Inference         │      │
-│  │  :3000      │    │   - Model management  │      │
-│  └──────┬──────┘    │   :8000               │      │
-│         │           └──────────┬────────────┘      │
-│         │                      │                   │
-│         ▼                      ▼                   │
-│  ┌─────────────────────────────────────────┐       │
-│  │   PostgreSQL + TimescaleDB  :5432       │       │
-│  └─────────────────────────────────────────┘       │
-│  ┌─────────────────────────────────────────┐       │
-│  │   Redis  :6379                          │       │
-│  └─────────────────────────────────────────┘       │
-└──────────────────────────────────────────────────┘
-```
+## Services
 
-## Dominios de negocio
+| Service | Stack | Port | Role |
+|---------|-------|------|------|
+| `web` | Next.js 16, React 19, Prisma | :3000 | Dashboard + BFF |
+| `ml-api` | Python 3.11, FastAPI | :8000 | ML pipeline, inference, data collection |
+| `db` | TimescaleDB (PG17) | :5432 | Time-series + relational storage |
+| `redis` | Redis 7 | :6379 | Cache + pub/sub |
 
-| Dominio | Directorio | Descripción |
-|---------|-----------|-------------|
-| Data Collection | `apps/ml/src/data/` | Recolección de datos de Binance y Polymarket |
-| Feature Engineering | `apps/ml/src/features/` | Transformación de datos crudos en features para modelos |
-| ML Models | `apps/ml/src/models/` | Modelos de predicción (Bayesian, HMM, LightGBM, Ensemble) |
-| Evaluation | `apps/ml/src/evaluation/` | Walk-forward validation y métricas |
-| Decision | `apps/ml/src/decision/` | Kelly criterion y estrategia de apuestas |
-| Workers | `apps/ml/src/workers/` | Tareas en background (collector, trainer, predictor) |
-| API | `apps/ml/src/api/` | Endpoints REST de la ML API |
-| Dashboard | `apps/web/src/` | Frontend de visualización y control |
-
-## Capas (ML service)
-
-Dependencias fluyen hacia adelante:
+## Layer Architecture (ml-api)
 
 ```
-Schemas → Collectors → DB/Queries → Features → Models → Evaluation → Decision → Workers → API
+src/
+├── api/          → HTTP layer (FastAPI routes, deps, schemas)
+├── data/         → Collectors, DB models, queries, Pydantic schemas
+│   ├── collectors/  → Binance, Polymarket API clients
+│   └── db/          → SQLAlchemy models, session, upsert queries
+├── features/     → Feature engineering (Sprint 2)
+├── models/       → ML models (Sprint 3)
+├── decision/     → Betting logic (Sprint 4)
+├── evaluation/   → Metrics + validation (Sprint 3-4)
+└── workers/      → Background jobs (APScheduler)
 ```
 
-- **Schemas** (`data/schemas.py`): Pydantic models, validación en frontera
-- **Collectors** (`data/collectors/`): Obtención de datos externos (Binance, Polymarket)
-- **DB** (`data/db/`): Modelos SQLAlchemy, queries, session
-- **Features** (`features/`): Pipeline de feature engineering
-- **Models** (`models/`): Implementaciones de modelos ML
-- **Evaluation** (`evaluation/`): Walk-forward validation, métricas
-- **Decision** (`decision/`): Lógica de apuestas, Kelly criterion
-- **Workers** (`workers/`): Orquestación de tareas periódicas
-- **API** (`api/`): FastAPI endpoints, schemas de respuesta
+### Dependency Rules
 
-## Capas (Web service)
+Imports flow **downward only** — enforced by structural tests:
 
 ```
-Types → Lib → Hooks → Components → Pages → API Routes
+data → features → models → decision → api
 ```
 
-- **Types** (`types/`): TypeScript interfaces
-- **Lib** (`lib/`): Utilidades (DB client, API client)
-- **Hooks** (`hooks/`): SWR hooks con auto-refresh
-- **Components** (`components/`): React components (dashboard, layout, ui)
-- **Pages** (`app/`): App Router pages
-- **API Routes** (`app/api/`): BFF endpoints
+`workers/` sits outside the stack and may import from any layer.
 
-## Comunicación entre servicios
+## DB Ownership
 
-- Next.js → FastAPI: HTTP REST via `ML_API_URL=http://ml-api:8000`
-- Ambos → PostgreSQL: conexión directa (Prisma para web, SQLAlchemy para ML)
-- Ambos → Redis: conexión directa
+| Owner | Tables |
+|-------|--------|
+| Prisma (web) | Bet, DailyMetric, UserSettings, SystemAlert |
+| SQLAlchemy (ml-api) | raw_klines, raw_funding, raw_polymarket, features, predictions, model_registry |
 
-## Dependencias externas clave
+Both connect to the same PostgreSQL database. No conflicts because tables are disjoint.
 
-| Servicio | Propósito | API |
-|----------|----------|-----|
-| Binance | Datos OHLCV, funding rates | REST (httpx + tenacity) |
-| Polymarket Gamma | Market discovery, precios | REST (`gamma-api.polymarket.com`) |
-| Polymarket CLOB | Orderbook, price history | REST (`clob.polymarket.com`) |
+## Communication
+
+- **Web → ML:** HTTP REST via `ML_API_URL=http://ml-api:8000`
+- **Background tasks:** APScheduler (not Celery)
+- **State management:** SWR with polling (not Redux)

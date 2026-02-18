@@ -59,13 +59,9 @@ export function BtcPriceCard() {
       <div className="mt-4 flex items-center gap-4 text-xs text-muted-foreground">
         <div className="flex items-center gap-1">
           <ArrowUpDown className="h-3 w-3" />
-          <span>
-            H: ${high.toLocaleString(undefined, { maximumFractionDigits: 0 })}
-          </span>
+          <span>H: ${high.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
         </div>
-        <div>
-          L: ${low.toLocaleString(undefined, { maximumFractionDigits: 0 })}
-        </div>
+        <div>L: ${low.toLocaleString(undefined, { maximumFractionDigits: 0 })}</div>
       </div>
     </div>
   );

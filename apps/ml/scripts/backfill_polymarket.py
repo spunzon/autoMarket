@@ -23,7 +23,7 @@ import asyncio
 import logging
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -36,8 +36,8 @@ from tenacity import (
 
 from src.data.collectors.polymarket import (
     BTC_HOURLY_SERIES_ID,
-    GAMMA_BASE_URL,
     CLOB_BASE_URL,
+    GAMMA_BASE_URL,
     _parse_json_field,
 )
 from src.data.db.queries import upsert_polymarket
@@ -130,7 +130,7 @@ async def discover_resolved_contracts(
 
                 # Find the "Up" (or "Yes") token for price history
                 token_id = ""
-                for out, tid in zip(outcomes, clob_ids):
+                for out, tid in zip(outcomes, clob_ids, strict=False):
                     if out.lower() in ("up", "yes"):
                         token_id = tid
                         break
@@ -141,14 +141,16 @@ async def discover_resolved_contracts(
                 end_date = event.get("endDate") or market.get("endDate", "")
                 start_date = event.get("startDate") or market.get("startDate", "")
 
-                contracts.append({
-                    "condition_id": condition_id,
-                    "token_id": token_id,
-                    "start_date": start_date,
-                    "end_date": end_date,
-                    "volume": float(market.get("volume", 0) or 0),
-                    "title": event.get("title", ""),
-                })
+                contracts.append(
+                    {
+                        "condition_id": condition_id,
+                        "token_id": token_id,
+                        "start_date": start_date,
+                        "end_date": end_date,
+                        "volume": float(market.get("volume", 0) or 0),
+                        "title": event.get("title", ""),
+                    }
+                )
 
             if len(events) < GAMMA_PAGE_LIMIT:
                 break
@@ -204,9 +206,7 @@ async def fetch_price_history(
         while chunk_start < end_ts:
             chunk_end = min(chunk_start + CLOB_CHUNK_SECONDS, end_ts)
 
-            points = await _fetch_clob_prices(
-                client, token_id, chunk_start, chunk_end, fidelity
-            )
+            points = await _fetch_clob_prices(client, token_id, chunk_start, chunk_end, fidelity)
             all_points.extend(points)
 
             chunk_start = chunk_end
@@ -241,7 +241,7 @@ def _price_points_to_snapshots(
 
         snapshots.append(
             PolymarketData(
-                timestamp=datetime.fromtimestamp(ts, tz=timezone.utc),
+                timestamp=datetime.fromtimestamp(ts, tz=UTC),
                 contract_id=condition_id,
                 yes_price=yes_price,
                 no_price=round(1.0 - yes_price, 4),
@@ -272,12 +272,8 @@ async def backfill_contract(
 
     # Parse start/end timestamps
     try:
-        start_dt = datetime.fromisoformat(
-            contract["start_date"].replace("Z", "+00:00")
-        )
-        end_dt = datetime.fromisoformat(
-            contract["end_date"].replace("Z", "+00:00")
-        )
+        start_dt = datetime.fromisoformat(contract["start_date"].replace("Z", "+00:00"))
+        end_dt = datetime.fromisoformat(contract["end_date"].replace("Z", "+00:00"))
     except (ValueError, KeyError):
         return 0
 
@@ -298,7 +294,7 @@ async def backfill_contract(
 
 async def run_backfill(days: int, fidelity: int) -> None:
     """Main backfill orchestrator."""
-    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    cutoff = datetime.now(UTC) - timedelta(days=days)
 
     print(f"Backfill Polymarket: BTC hourly contracts | last {days} days")
     print(f"Cutoff: {cutoff.strftime('%Y-%m-%d %H:%M UTC')}")
@@ -327,9 +323,7 @@ async def run_backfill(days: int, fidelity: int) -> None:
             title = contract["title"][:50]
 
             print(
-                f"\r  {bar}  {i}/{len(contracts)}  "
-                f"{grand_total:>7,} snapshots  "
-                f"{title:<50}",
+                f"\r  {bar}  {i}/{len(contracts)}  {grand_total:>7,} snapshots  {title:<50}",
                 end="",
                 flush=True,
             )
@@ -361,8 +355,10 @@ async def run_backfill(days: int, fidelity: int) -> None:
 
     elapsed = time.monotonic() - t0
     print()
-    print(f"Backfill complete: {grand_total:,} snapshots from "
-          f"{len(contracts)} contracts in {elapsed:.1f}s")
+    print(
+        f"Backfill complete: {grand_total:,} snapshots from "
+        f"{len(contracts)} contracts in {elapsed:.1f}s"
+    )
     if empty_count:
         print(f"  ({empty_count} contracts returned no price history from CLOB)")
 

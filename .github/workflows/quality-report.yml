@@ -1,0 +1,33 @@
+name: Weekly Quality Report
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"  # Monday 6am UTC
+  workflow_dispatch:
+
+jobs:
+  quality-report:
+    name: Generate Quality Report
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Generate report
+        run: python apps/ml/scripts/quality_check.py > /tmp/report.md
+
+      - name: Create issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TITLE="Quality Report $(date +%Y-%m-%d)"
+          BODY=$(cat /tmp/report.md)
+          gh issue create \
+            --title "$TITLE" \
+            --body "$BODY" \
+            --label "quality,automated"

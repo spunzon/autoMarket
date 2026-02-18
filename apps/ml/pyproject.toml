@@ -19,6 +19,8 @@ dependencies = [
     "tenacity>=9.0",
     # Scheduling
     "apscheduler>=3.10,<4.0",
+    # ML (core — needed by feature pipeline)
+    "scikit-learn>=1.6",
     # Logging
     "structlog>=24.4",
     # Cache
@@ -41,6 +43,8 @@ dev = [
     "matplotlib>=3.9",
     "seaborn>=0.13",
     "jupyter>=1.1",
+    "ruff>=0.8",
+    "mypy>=1.13",
 ]
 
 [build-system]
@@ -50,3 +54,26 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["src*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["N806"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["src"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true
+check_untyped_defs = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

@@ -76,9 +76,7 @@ export function SystemStatus() {
               overall === "unhealthy" && "bg-destructive"
             )}
           />
-          <span className="text-xs capitalize text-muted-foreground">
-            {overall}
-          </span>
+          <span className="text-xs capitalize text-muted-foreground">{overall}</span>
         </div>
       </div>
 

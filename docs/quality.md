@@ -1,32 +1,37 @@
-# Estado de calidad
+# Quality Scorecard
 
-Última actualización: 2026-02-18
+## Current State
 
-| Dominio | Tests | Types | Lint | Docs | Deuda | Nota |
-|---------|-------|-------|------|------|-------|------|
-| Data Collection | 🟢 53 tests | 🟢 Pydantic | 🔴 Sin ruff | 🟢 | baja | Sólido |
-| Feature Engineering | 🔴 Vacío | — | — | 🟡 En plan | alta | Sprint 2 |
-| ML Models | 🔴 Vacío | — | — | 🟡 En plan | alta | Sprint 3 |
-| Evaluation | 🔴 Vacío | — | — | 🟡 En plan | alta | Sprint 3 |
-| Decision | 🔴 Vacío | — | — | 🟡 En plan | alta | Sprint 4 |
-| Dashboard | 🔴 Sin tests | 🟢 TS | 🟢 ESLint | 🟢 | media | Sin tests |
-| Infra/CI | 🔴 Sin CI | — | — | 🟡 | alta | Sin GitHub Actions |
+| Metric | Value | Target |
+|--------|-------|--------|
+| Python lint (ruff) | Clean | Clean |
+| Python types (mypy) | Clean | Clean |
+| Web types (tsc) | Clean | Clean |
+| Web format (prettier) | Clean | Clean |
+| Python tests | 48 passing | All pass |
+| Web tests | 1 passing | All pass |
+| Structural tests | 6 passing | All pass |
+| Max file lines | <300 | <300 |
+| Wildcard imports | 0 | 0 |
+| CI pipeline | Configured | All green |
 
-## Deuda técnica conocida
+## Validation Command
 
-- [ ] **ALTA** — Sin CI/CD (GitHub Actions)
-- [ ] **ALTA** — Sin tests TypeScript
-- [ ] **ALTA** — Sin linter Python (ruff)
-- [ ] **MEDIA** — Prisma migration no aplicada
-- [ ] **MEDIA** — Alembic migration no generada
-- [ ] **BAJA** — CLAUDE_CONVERSATION.md commiteado (debería estar en .gitignore)
-- [ ] **BAJA** — Sin comando `validate` unificado
+```bash
+make validate
+```
 
-## Golden principles
+Runs: lint → typecheck → test → structural-tests
 
-1. Todo dato externo se valida con Pydantic/Zod en la frontera
-2. No hay `any` en TypeScript de producción
-3. No hay `print()` en Python — usar `structlog`
-4. Todo archivo < 300 líneas
-5. Tests para toda lógica de negocio (collectors, features, models, decision)
-6. Docker Compose es el entorno canónico — nada se ejecuta fuera
+## Quality Tools
+
+| Tool | Scope | Config |
+|------|-------|--------|
+| ruff | Python lint + format | `apps/ml/pyproject.toml` |
+| mypy | Python types | `apps/ml/pyproject.toml` |
+| ESLint | Web lint | `apps/web/eslint.config.mjs` |
+| Prettier | Web format | `apps/web/.prettierrc` |
+| Vitest | Web tests | `apps/web/vitest.config.ts` |
+| pytest | Python tests | `apps/ml/pyproject.toml` |
+| pre-commit | Git hooks | `.pre-commit-config.yaml` |
+| GitHub Actions | CI | `.github/workflows/ci.yml` |

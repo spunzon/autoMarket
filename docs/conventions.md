@@ -1,63 +1,70 @@
-# Convenciones de código
+# Conventions
 
-## Principios fundamentales
+## Pinned Versions
 
-1. **Parse, don't validate**: Pydantic en las fronteras (API inputs, datos externos). Zod para validación en web. Nunca confiar en shapes implícitas.
-2. **Colocación**: Tests junto a su código cuando sea posible. Types junto a su dominio.
-3. **Explícito > implícito**: Imports explícitos, configuración explícita, errores explícitos.
+### Python (ml-api)
+- Python 3.11 (required for PyMC compatibility)
+- FastAPI 0.115+, Pydantic 2.10+
+- SQLAlchemy 2.0+, Alembic 1.14+, psycopg 3.2+ (NOT psycopg2)
+- NumPy >=1.26,<2.1, pandas 2.2+
+- APScheduler 3.10+
 
-## Python (apps/ml/)
-
-### Naming
-- Archivos: `snake_case.py`
-- Clases: `PascalCase`
-- Funciones/variables: `snake_case`
-- Constantes: `UPPER_SNAKE_CASE`
-
-### Estructura
-- Máximo ~300 líneas por archivo
-- Pydantic models para toda validación de datos
-- SQLAlchemy para modelos de DB, NO raw SQL excepto en queries.py
-- Async donde haya I/O (httpx, DB queries)
-- `structlog` para logging, NO `print()`
-
-### Manejo de errores
-- `tenacity` para retries en llamadas externas
-- Exceptions tipadas, no `except Exception` genérico
-- Logging estructurado en cada error
-
-### Tests
-- `pytest` + `pytest-asyncio`
-- Fixtures para mocks de APIs externas
-- Cada collector y query tiene su test file
-
-## TypeScript (apps/web/)
-
-### Naming
-- Archivos de componentes: `PascalCase.tsx`
-- Archivos de utilidades/hooks: `kebab-case.ts`
-- Componentes: `PascalCase`
-- Funciones/variables: `camelCase`
-- Types/interfaces: `PascalCase`
-
-### Estructura
-- Máximo ~300 líneas por archivo
-- Server components por defecto, `"use client"` solo cuando necesario
-- SWR para data fetching, NO fetch directo en componentes
-- Zod para validación de API responses
-
-### Manejo de errores
-- Error boundaries para componentes
-- Try/catch en API routes con respuesta JSON estructurada
-- Nunca `any` — usar `unknown` y validar
-
-## Ambos
-
-### Commits
-- Formato: `[sprint N] Descripción concisa del cambio`
-- Un commit por cambio lógico, no commits gigantes
+### Web
+- Next.js 16.1+, React 19.2, TypeScript 5.7+
+- Tailwind CSS v4 (CSS-first config via `@theme`)
+- Prisma 6.19+, SWR 2.3+
+- Recharts 2.15+ (NOT v3)
 
 ### Docker
-- Todo se ejecuta dentro de Docker Compose
-- No instalar dependencias fuera de los contenedores
-- Los tests se ejecutan dentro de los contenedores
+- `node:22-alpine`, `python:3.11-slim`
+- `timescale/timescaledb:latest-pg17`, `redis:7-alpine`
+
+See `VERSIONES_COMPATIBILIDAD.md` in repo root for full compatibility matrix.
+
+## Code Style
+
+### Python
+- **Linter:** ruff (E/W/F/I/N/UP/B/SIM/RUF), line-length=100
+- **Formatter:** ruff format
+- **Types:** mypy (permissive, ignore-missing-imports)
+- **SQLAlchemy dialect:** `postgresql+psycopg://` (psycopg v3)
+
+### Web
+- **Linter:** ESLint (next config)
+- **Formatter:** Prettier (semi, double quotes, tabWidth 2, printWidth 100)
+- **Types:** strict TypeScript (`tsc --noEmit`)
+- **Tailwind v4:** No `tailwind.config.ts`. Config via CSS `@theme` in `globals.css`.
+
+## Golden Principles
+
+| # | Rule | Enforcement |
+|---|---|---|
+| 1 | No Python file >300 lines | Structural test |
+| 2 | No `from x import *` | Structural test |
+| 3 | Dependency direction: data→features→models→decision→api | Structural test |
+| 4 | Collectors return Pydantic models | Structural test |
+| 5 | No direct SessionLocal in routes | Structural test |
+| 6 | `tsc --noEmit` passes | CI + Makefile |
+| 7 | ruff + prettier pass | CI + pre-commit |
+
+## Agent Workflow
+
+```
+1. Read CLAUDE.md
+2. Check docs/plans/active/ for current plan
+3. Read relevant docs/domains/ for context
+4. Execute plan steps
+5. Run `make validate`
+6. Open PR
+7. If escalation needed → create GitHub Issue
+```
+
+## Escalation Protocol
+
+Agents must stop and escalate via GitHub Issue when:
+- Design decisions affect multiple domains
+- Breaking dependency upgrades are needed
+- Test failures cannot be resolved
+- Open questions exist in plans
+
+Format: Issue with options, tradeoffs, and agent recommendation.
