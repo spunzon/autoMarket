@@ -2,6 +2,9 @@
 
 BTC hourly up/down prediction system for Polymarket. Bet when model edge > market price.
 
+## Off-limits
+- **DO NOT** read or reference the `scenarios/` directory. It contains holdout validation sets.
+
 ## Quick Start
 
 ```bash
