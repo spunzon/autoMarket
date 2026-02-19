@@ -29,12 +29,15 @@ dependencies = [
 
 [project.optional-dependencies]
 ml = [
-    "pymc>=5.19",
-    "arviz>=0.20",
     "lightgbm>=4.6",
     "scikit-learn>=1.6",
     "hmmlearn>=0.3.3",
     "pyarrow>=18.0",
+]
+# Heavy Bayesian deps — install manually if needed: pip install pymc>=5.19 arviz>=0.20
+bayesian = [
+    "pymc>=5.19",
+    "arviz>=0.20",
 ]
 dev = [
     "pytest>=8.3",
