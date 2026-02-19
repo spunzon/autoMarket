@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, enabled: true },
   { href: "/predictions", label: "Predictions", icon: TrendingUp, enabled: false },
-  { href: "/models", label: "Models", icon: Brain, enabled: false },
+  { href: "/models", label: "Models", icon: Brain, enabled: true },
   { href: "/settings", label: "Settings", icon: Settings, enabled: false },
 ];
 
