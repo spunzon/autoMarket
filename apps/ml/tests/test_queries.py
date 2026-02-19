@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 
 import pytest
@@ -22,7 +23,11 @@ from src.data.schemas import FundingRateData, OHLCVData, PolymarketData
 # the real PostgreSQL from Docker Compose but in a transaction that rolls back.
 # ---------------------------------------------------------------------------
 
-DB_URL = "postgresql+psycopg://user:pass@db:5432/predictor"
+_DEFAULT_DB_URL = "postgresql+psycopg://user:pass@db:5432/predictor"
+DB_URL = os.environ.get("DATABASE_URL", _DEFAULT_DB_URL)
+# CI sets postgresql:// (no driver); SQLAlchemy needs postgresql+psycopg://
+if DB_URL.startswith("postgresql://"):
+    DB_URL = DB_URL.replace("postgresql://", "postgresql+psycopg://", 1)
 
 
 @pytest.fixture(scope="module")
