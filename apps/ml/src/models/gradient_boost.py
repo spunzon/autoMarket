@@ -30,7 +30,7 @@ class GradientBoostPredictor(BasePredictor):
         colsample_bytree: float = 0.8,
         random_state: int = 42,
     ) -> None:
-        self._params = {
+        self._params: dict[str, Any] = {
             "n_estimators": n_estimators,
             "learning_rate": learning_rate,
             "max_depth": max_depth,
