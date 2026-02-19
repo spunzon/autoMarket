@@ -103,11 +103,14 @@ def run_backfill(skip_first: int = 168) -> None:
         for i, ts in enumerate(timestamps_to_process):
             since = ts - timedelta(days=LOOKBACK_DAYS)
 
+            # IMPORTANT: use data strictly BEFORE ts to prevent look-ahead bias.
+            # Features for hour T must only use data available before T starts.
+            feature_cutoff = ts - timedelta(hours=1)
             klines_1h = _rows_to_df(
-                get_klines(session, interval="1h", since=since, until=ts), KLINE_COLS
+                get_klines(session, interval="1h", since=since, until=feature_cutoff), KLINE_COLS
             )
             klines_5m = _rows_to_df(
-                get_klines(session, interval="5m", since=since, until=ts), KLINE_COLS
+                get_klines(session, interval="5m", since=since, until=feature_cutoff), KLINE_COLS
             )
             funding = _rows_to_df(get_funding_rates(session, since=since), FUNDING_COLS)
             poly_rows = get_polymarket_snapshots(session, since=since)

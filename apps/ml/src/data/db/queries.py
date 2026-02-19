@@ -20,8 +20,11 @@ logger = logging.getLogger(__name__)
 # ------------------------------------------------------------------
 
 
+_UPSERT_CHUNK_SIZE = 250  # Stay well under PostgreSQL's 65535 param limit
+
+
 def upsert_klines(session: Session, klines: list[OHLCVData]) -> int:
-    """Upsert OHLCV klines. Returns count of rows affected."""
+    """Upsert OHLCV klines in chunks. Returns count of rows affected."""
     if not klines:
         return 0
 
@@ -43,22 +46,24 @@ def upsert_klines(session: Session, klines: list[OHLCVData]) -> int:
         for k in klines
     ]
 
-    stmt = pg_insert(RawKline).values(rows)
-    stmt = stmt.on_conflict_do_update(
-        index_elements=["timestamp", "symbol", "interval"],
-        set_={
-            "open": stmt.excluded.open,
-            "high": stmt.excluded.high,
-            "low": stmt.excluded.low,
-            "close": stmt.excluded.close,
-            "volume": stmt.excluded.volume,
-            "quote_volume": stmt.excluded.quote_volume,
-            "taker_buy_volume": stmt.excluded.taker_buy_volume,
-            "taker_sell_volume": stmt.excluded.taker_sell_volume,
-            "num_trades": stmt.excluded.num_trades,
-        },
-    )
-    session.execute(stmt)
+    for i in range(0, len(rows), _UPSERT_CHUNK_SIZE):
+        chunk = rows[i : i + _UPSERT_CHUNK_SIZE]
+        stmt = pg_insert(RawKline).values(chunk)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["timestamp", "symbol", "interval"],
+            set_={
+                "open": stmt.excluded.open,
+                "high": stmt.excluded.high,
+                "low": stmt.excluded.low,
+                "close": stmt.excluded.close,
+                "volume": stmt.excluded.volume,
+                "quote_volume": stmt.excluded.quote_volume,
+                "taker_buy_volume": stmt.excluded.taker_buy_volume,
+                "taker_sell_volume": stmt.excluded.taker_sell_volume,
+                "num_trades": stmt.excluded.num_trades,
+            },
+        )
+        session.execute(stmt)
     session.commit()
 
     logger.info("Upserted %d klines", len(rows))

@@ -1,0 +1,123 @@
+# autoMarket — Project Changelog
+
+Registro cronológico de avances, decisiones y cambios del proyecto.
+
+---
+
+## 2026-02-19
+
+### Backfill histórico completado ✅
+- **28,080 velas** cargadas en PostgreSQL/TimescaleDB (27s)
+  - 25,920 velas BTCUSDT 5m (90 días)
+  - 2,160 velas BTCUSDT 1h (90 días)
+  - Rango: 2025-11-21 → 2026-02-19
+- **Bug fix**: `upsert_klines()` fallaba con batch de 1000 rows (12,000 params SQL).
+  Solución: chunked inserts de 250 rows (`_UPSERT_CHUNK_SIZE = 250`).
+  Archivo: `src/data/db/queries.py`
+- Feature backfill lanzado tras completar klines
+
+### Sistema de research creado 📋
+- `docs/research/` — log, features, hypotheses, README
+- Research Protocol integrado en CLAUDE.md como mandatory
+- EXP-001 registrado, H-000 refutada, H-001 a H-006 en backlog
+
+### Primer modelo entrenado — Baseline LightGBM 🧪
+- Walk-forward validation: 9 folds (720 train / 168 test / 168 step)
+- **Accuracy: 49.4%** — indistinguible de azar
+- **ROC-AUC: 0.505** — sin poder discriminativo
+- **Brier: 0.293, Log Loss: 0.806**
+- 32 features usables (8 descartadas por nulls: funding_rate, pm_*, return_7d)
+- 1,992 muestras etiquetadas (BTCUSDT 1h, 90 días)
+- Top features por uso: buy_sell_divergence, trades_per_minute, volume_ratio_4h
+- **Conclusión:** Indicadores técnicos estándar no predicen BTC a 1h. Se necesitan features con información real.
+- Script: `scripts/train_and_evaluate.py`
+
+### Feature backfill completado ✅
+- 1,993 feature rows calculadas (168s, 11.9 rows/s)
+
+### Infraestructura containerizada operativa ✅
+- 4 contenedores Podman levantados y healthy: `db`, `redis`, `web`, `ml-api`
+- DNS resuelto tras instalar `aardvark-dns` (Podman CNI plugin)
+- Conectividad externa verificada (Binance API ping OK)
+
+### PyMC hecho opcional
+- Movido de `[ml]` a `[bayesian]` extra en `pyproject.toml`
+- Commit `12a794c` (local, pendiente push)
+- Motivo: servidor sin swap (8GB RAM), PyMC requiere compilar PyTensor (~4GB RAM)
+
+---
+
+## 2026-02-19 (earlier)
+
+### Sprint 3 mergeado — Models & Evaluation ✅
+- **PR #1** mergeado a `main` (+11,279 líneas, 27 archivos)
+- Branch: `sprint-3-models-evaluation`
+- Construido por sub-agente en 9m21s
+- **Componentes entregados:**
+  - `BasePredictor` ABC — interfaz común para todos los modelos
+  - `GradientBoostPredictor` (LightGBM) — modelo principal
+  - `BayesianLogisticPredictor` (sklearn LogisticRegression como fallback)
+  - 7 métricas de evaluación (accuracy, precision, recall, F1, ROC-AUC, Brier, log-loss)
+  - Walk-forward validation (sin data leakage)
+  - Model registry (versionado, persistencia, metadatos)
+  - 4 endpoints API (`/predict`, `/models`, `/retrain`, `/evaluate`)
+  - Componentes dashboard (React)
+  - 26 tests passing
+
+---
+
+## 2026-02-18
+
+### Sprint 3 spec & scenarios creados
+- Plan detallado: `docs/plans/active/sprint-3-models-evaluation.md`
+- 5 escenarios holdout en `scenarios/sprint-3/`:
+  1. Predict endpoint returns valid JSON
+  2. Models endpoint lists trained models
+  3. Walk-forward no data leakage
+  4. Model persistence roundtrip
+  5. Dashboard shows prediction
+- **Decisión D-008**: Formato semi-estructurado (Preconditions/Action/Expected Outcome)
+
+---
+
+## 2026-02-17
+
+### Phase 0 — Auditoría y limpieza
+- Auditoría completa del repo existente
+- Merge de `sprint-2-features` a `main` (commit `0f53f7e`)
+- `CLAUDE.md` actualizado como entry point para agentes
+- `scenarios/` marcado off-limits en CLAUDE.md
+
+---
+
+## Pre-proyecto
+
+### Decisiones de arquitectura
+| ID | Decisión | Fecha |
+|----|----------|-------|
+| D-001 | Scenarios como holdout sets externos | 2026-02-13 |
+| D-003 | autoMarket como repo piloto | 2026-02-13 |
+| D-005 | Docker Compose como entorno efímero | 2026-02-13 |
+| D-006 | CLAUDE.md como entry point del agente | 2026-02-13 |
+| D-007 | Infra de producción diferida | 2026-02-13 |
+| D-008 | Formato semi-estructurado para scenarios | 2026-02-18 |
+
+### Stack definido
+- **Frontend:** Next.js 16.1
+- **Backend ML:** FastAPI + Python 3.12
+- **BD:** PostgreSQL + TimescaleDB
+- **Cache:** Redis
+- **Containers:** Podman + podman-compose
+- **Modelos:** LightGBM (principal), sklearn LogisticRegression (baseline)
+
+---
+
+## Roadmap
+
+| Sprint | Nombre | Estado |
+|--------|--------|--------|
+| 0 | Audit & Cleanup | ✅ Completo |
+| 1-2 | Data Collection & Features | ✅ Completo (pre-existente) |
+| 3 | Models & Evaluation | ✅ Completo |
+| 4 | Decision Layer & Paper Trading | 📋 Próximo |
+| 5 | Infrastructure & Deploy | 🔮 Futuro |

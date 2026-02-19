@@ -50,6 +50,24 @@ docs/        → All detailed documentation (see below)
 
 **Critical:** The plan's Progress Log is the source of truth for what happened. Update it continuously, not at the end. Every commit that advances a plan MUST include a Progress Log update.
 
+## Research Protocol (MANDATORY for ML/feature/model work)
+
+Before ANY experiment (new feature, model change, hyperparameter tuning):
+1. **Check `docs/research/hypotheses.md`** — is there already a hypothesis for this?
+2. **Check `docs/research/features.md`** — has this feature been tried before?
+3. **Check `docs/research/log.md`** — has a similar experiment been run?
+
+If proceeding:
+4. **Create/link hypothesis** in `hypotheses.md` (H-NNN) BEFORE coding
+5. **Register new features** in `features.md` as `🧪 En prueba`
+6. **Run experiment**, record setup and results in `log.md` (EXP-NNN)
+7. **Update feature verdicts** in `features.md` (✅/❌)
+8. **Update hypothesis status** in `hypotheses.md`
+
+**Never delete negative results.** Knowing what doesn't work prevents going in circles.
+
+See `docs/research/README.md` for full system docs.
+
 ## Documentation Map
 
 | Doc | Content |
@@ -68,8 +86,8 @@ docs/        → All detailed documentation (see below)
 | Sprint | Focus | Status |
 |--------|-------|--------|
 | 0-1 | Scaffolding + Data Pipeline + Dashboard | **Done** |
-| 2 | Features + Edge Analysis | Pending |
-| 3 | Models + Evaluation | Pending |
+| 2 | Features + Edge Analysis | **Done** |
+| 3 | Models + Evaluation | **Done** (PR #1) |
 | 4 | Decision Layer + Paper Trading | Pending |
 | 5 | Infrastructure + Deploy | Pending |
 
