@@ -49,11 +49,13 @@ def get_prediction(db: Session = Depends(get_db)):
     if latest is None:
         raise HTTPException(status_code=404, detail="No predictions available")
     return PredictionResponse(
-        model_name=latest.model_name,
-        probability=latest.probability,
-        edge=latest.edge,
-        polymarket_price=latest.polymarket_price,
-        direction="up" if latest.probability > 0.5 else "down",
+        model_name=str(latest.model_name),
+        probability=float(latest.probability),
+        edge=float(latest.edge) if latest.edge is not None else None,
+        polymarket_price=(
+            float(latest.polymarket_price) if latest.polymarket_price is not None else None
+        ),
+        direction="up" if float(latest.probability) > 0.5 else "down",
     )
 
 

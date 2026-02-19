@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pickle
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -45,7 +46,7 @@ class BayesianLogisticPredictor(BasePredictor):
         self._random_state = random_state
         self._feature_names: list[str] = []
         self._trace = None  # PyMC trace
-        self._sklearn_model = None  # sklearn fallback
+        self._sklearn_model: Any = None  # sklearn fallback
         self._backend = "none"
 
     @property
@@ -102,7 +103,7 @@ class BayesianLogisticPredictor(BasePredictor):
         if self._backend == "pymc" and self._trace is not None:
             return self._predict_pymc(X)
         if self._backend == "sklearn" and self._sklearn_model is not None:
-            return self._sklearn_model.predict_proba(X)[:, 1]
+            return np.asarray(self._sklearn_model.predict_proba(X)[:, 1])
         msg = "Model not fitted. Call fit() first."
         raise RuntimeError(msg)
 
@@ -114,7 +115,7 @@ class BayesianLogisticPredictor(BasePredictor):
         intercept = posterior["intercept"].values  # (n_samples,)
         logits = X @ beta + intercept  # (n_obs, n_samples)
         proba = 1.0 / (1.0 + np.exp(-logits))
-        return proba.mean(axis=1)
+        return np.asarray(proba.mean(axis=1))
 
     def save(self, path: Path) -> None:
         if self._backend == "none":

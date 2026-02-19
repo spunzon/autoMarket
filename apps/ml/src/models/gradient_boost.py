@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pickle
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -39,7 +40,7 @@ class GradientBoostPredictor(BasePredictor):
             "colsample_bytree": colsample_bytree,
             "random_state": random_state,
         }
-        self._model = None
+        self._model: Any = None
         self._feature_names: list[str] = []
 
     @property
@@ -67,7 +68,7 @@ class GradientBoostPredictor(BasePredictor):
             raise RuntimeError(msg)
         proba = self._model.predict_proba(X)
         # Column 1 = P(up)
-        return proba[:, 1]
+        return np.asarray(proba[:, 1])
 
     def save(self, path: Path) -> None:
         if self._model is None:

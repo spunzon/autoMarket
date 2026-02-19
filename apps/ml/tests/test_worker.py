@@ -53,6 +53,7 @@ class TestCollectTick:
             patch("src.workers.collector.upsert_klines", return_value=3) as mock_upsert_k,
             patch("src.workers.collector.upsert_funding_rates", return_value=1) as mock_upsert_f,
             patch("src.workers.collector.upsert_polymarket", return_value=2) as mock_upsert_p,
+            patch("src.workers.collector._compute_and_upsert_features"),
             patch("src.workers.collector.SessionLocal", return_value=mock_session),
         ):
             instance = MockCollector.return_value
@@ -64,10 +65,12 @@ class TestCollectTick:
 
             await collect_tick()
 
-        mock_upsert_k.assert_called_once()
+        # 5m + 1h klines = 2 calls
+        assert mock_upsert_k.call_count == 2
         mock_upsert_f.assert_called_once()
         mock_upsert_p.assert_called_once()
-        assert mock_session.close.call_count == 3
+        # 5m + 1h + funding + polymarket = 4 sessions
+        assert mock_session.close.call_count == 4
 
     @pytest.mark.asyncio
     async def test_kline_failure_does_not_stop_others(self):
