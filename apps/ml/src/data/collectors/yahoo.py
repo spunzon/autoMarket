@@ -43,8 +43,13 @@ def _download_sync(symbol: str, period: str, interval: str) -> pd.DataFrame:
 
 
 def _get_col(row: Any, col: str, symbol: str) -> float:
-    """Get a column value from a yfinance row, handling MultiIndex columns."""
-    val = row.get(col, row.get((col, symbol), None))
+    """Get a column value from a yfinance row, handling MultiIndex columns.
+
+    Tries the (col, symbol) tuple key first so we get a scalar on MultiIndex
+    DataFrames (where row.get(col) would return a sub-Series, not a float).
+    Falls back to plain string key for single-symbol non-MultiIndex DataFrames.
+    """
+    val = row.get((col, symbol), row.get(col, None))
     return float(val) if val is not None and not pd.isna(val) else 0.0
 
 

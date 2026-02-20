@@ -42,7 +42,6 @@ from src.data.db.queries import (
     get_liquidations,
     get_open_interest,
     get_polymarket_snapshots,
-    insert_liquidations,
     upsert_feature,
     upsert_funding_rates,
     upsert_google_trends,
@@ -248,17 +247,9 @@ async def collect_tick() -> None:
         logger.exception("Failed to collect open interest")
 
     # -- Liquidations --------------------------------------------------
-    try:
-        liqs = await btc_collector.fetch_recent_liquidations(limit=100)
-        if liqs:
-            session = SessionLocal()
-            try:
-                insert_liquidations(session, liqs)
-            finally:
-                session.close()
-        logger.info("Liquidations: %d events", len(liqs))
-    except Exception:
-        logger.exception("Failed to collect liquidations")
+    # NOTE: /fapi/v1/allForceOrders was retired by Binance ("endpoint out of
+    # maintenance"). Liquidations are not collected via REST; a WebSocket
+    # stream would be required for real-time data. Skipping for now.
 
     # -- Polymarket ----------------------------------------------------
     try:
@@ -284,7 +275,7 @@ async def collect_tick() -> None:
                 for sym, klines in bulk.items():
                     if klines:
                         upsert_klines(session, klines)
-                        logger.info("Macro %s: %d candles", sym, len(klines))
+                    logger.info("Macro %s: %d candles", sym, len(klines))
             finally:
                 session.close()
             _last_macro_fetch = now
