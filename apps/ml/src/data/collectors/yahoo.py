@@ -38,7 +38,6 @@ def _download_sync(symbol: str, period: str, interval: str) -> pd.DataFrame:
         interval=interval,
         auto_adjust=True,
         progress=False,
-        silence_errors=True,
     )
     return df
 
@@ -167,7 +166,6 @@ class YahooCollector:
                 interval="1h",
                 auto_adjust=True,
                 progress=False,
-                silence_errors=True,
             )
             return df
 

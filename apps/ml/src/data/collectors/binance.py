@@ -299,7 +299,7 @@ class BinanceCollector:
     @retry(
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=1, min=1, max=10),
-        retry=retry_if_exception_type((httpx.HTTPStatusError, httpx.TransportError)),
+        retry=retry_if_exception_type(httpx.TransportError),  # don't retry 4xx
         reraise=True,
     )
     async def fetch_recent_liquidations(self, limit: int = 100) -> list[LiquidationData]:
@@ -308,6 +308,7 @@ class BinanceCollector:
         Endpoint: GET /fapi/v1/allForceOrders
         limit: max 1000, default 100
         Note: only returns recent orders, no historical backfill available.
+        Returns empty list on any HTTP error (best-effort data).
         """
         params: dict[str, Any] = {
             "symbol": self.symbol,
@@ -319,6 +320,11 @@ class BinanceCollector:
                 f"{FUTURES_BASE_URL}/fapi/v1/allForceOrders",
                 params=params,
             )
+            if resp.status_code >= 400:
+                logger.warning(
+                    "allForceOrders returned %d: %s", resp.status_code, resp.text[:200]
+                )
+                return []
             resp.raise_for_status()
 
         data = resp.json()

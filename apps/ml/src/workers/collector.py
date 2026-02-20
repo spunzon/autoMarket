@@ -350,8 +350,11 @@ def run_worker() -> None:
             # Block until shutdown signal
             await stop_event.wait()
         finally:
-            if scheduler.running:
-                scheduler.shutdown(wait=False)
+            try:
+                if scheduler.running:
+                    scheduler.shutdown(wait=False)
+            except Exception:
+                pass
             logger.info("Collector worker stopped")
 
     asyncio.run(_main())
