@@ -1,6 +1,6 @@
 # Plan: Data Capture — All Sources + Backfill + EXP-003
 
-**Status:** in-progress
+**Status:** completed
 **Sprint:** 4
 **Created:** 2026-02-20
 
@@ -647,3 +647,4 @@ docker compose exec ml-api python scripts/train_and_evaluate.py
 | 2026-02-20 | claude-opus-4-6 | Local integration testing (pre-VM): Fixed 4 runtime errors: (1) asyncio event loop crash → restructured run_worker() with asyncio.run(_main()); (2) Google Trends CardinalityViolation → dedup by (timestamp,keyword) before INSERT; (3) SchedulerNotRunningError on shutdown → asyncio.Event + try/except around shutdown(); (4) allForceOrders 400 Bad Request → Binance deprecated endpoint, removed liquidations collection. |
 | 2026-02-20 | claude-opus-4-6 | fix: yahoo MultiIndex bug — yfinance returns MultiIndex columns ('Close','ES=F') not 'Close'; row.get('Close') returns sub-Series → pd.isna(Series) raises ValueError → caught by except → 0 klines silently. Fixed _get_col() to try tuple key first. Verified: ES=F 36 candles, GC=F 36 candles, DX-Y.NYB 37 candles. All 7 sources now clean in local tick. Committed+pushed 548838f. Collector confirmed locally stable: BTC/ETH klines, funding, OI, Polymarket, macro (3 symbols), Google Trends, features all working. |
 | 2026-02-20 | claude-opus-4-6 | Step 18 (VM backfill) complete: BTC 28,080 candles (90d), ETH 56,160 candles (180d), Funding 270 rates (90d), Macro 8,496 candles (180d) via collector container (yfinance not in ml-api image), OI 715 records (30d — Binance limits history to 30d), Google Trends 181 days. Feature backfill: 2018 rows in 569s. VM collector running clean with all sources. Ready for EXP-003. |
+| 2026-02-20 | claude-opus-4-6 | Steps 19-20 (EXP-003) complete: 2017 samples, 68 features, 10 folds. Accuracy 48.8%, ROC-AUC 0.500 — random. H-004 (OI) ❌, H-007 (Google Trends) ❌, H-010 (cross-asset) ❌. Conclusion: feature selection needed before adding more features. Plan complete — data collection is running 24/7 on VM. |

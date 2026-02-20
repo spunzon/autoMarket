@@ -68,3 +68,48 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
   2. Feature selection (eliminar features de importancia 0) antes de añadir más
   3. Re-evaluar H-001 con más datos
   4. Probar H-003 (order flow imbalance) como alternativa a H-002
+
+---
+
+## EXP-003 — Full Feature Set (68 features, 180-day backfill)
+- **Fecha:** 2026-02-20
+- **Hipótesis:** H-004 (OI), H-007 (Google Trends), H-010 (cross-asset ETH/macro)
+- **Setup:**
+  - Modelo: LightGBM (GradientBoostPredictor, parámetros por defecto)
+  - Features: 68 (tras descartar 4 por nulls: liq_*, return_7d)
+  - Datos: 2,017 muestras etiquetadas, BTCUSDT 1h, ~180 días (2025-08-24 → 2026-02-20)
+  - Validación: Walk-forward, 10 folds (720 train / 168 test / 168 step)
+  - Target: 997 up (49.4%) / 1020 down (50.6%)
+- **Resultado:**
+  | Fold | Train | Test | Accuracy | ROC-AUC |
+  |------|-------|------|----------|---------|
+  | 0 | 336 | 168 | 50.6% | 0.516 |
+  | 1 | 504 | 168 | 51.8% | 0.553 |
+  | 2 | 672 | 168 | 46.4% | 0.454 |
+  | 3 | 720 | 168 | 46.4% | 0.517 |
+  | 4 | 720 | 168 | 51.2% | 0.546 |
+  | 5 | 720 | 168 | 46.4% | 0.492 |
+  | 6 | 720 | 168 | **54.8%** | 0.542 |
+  | 7 | 720 | 168 | 50.6% | 0.501 |
+  | 8 | 720 | 168 | 44.0% | 0.435 |
+  | 9 | 720 | 168 | 45.8% | 0.461 |
+  | **AGG** | | | **48.8%** | **0.500** |
+  | Brier | | | 0.2953 | |
+  | Log Loss | | | 0.8095 | |
+- **Feature importance nuevas (vs baseline):**
+  - `gold_return_1h`, `sp500_volatility_24h`, `eth_btc_return_diff_1h`, `eth_return_1h`, `dxy_return_1h`: pequeña importancia (algunos ##)
+  - `oi_change_1h`, `oi_change_4h`, `oi_change_24h`, `oi_current`: **importancia = 0**
+  - `gt_interest`, `gt_interest_ma7`, `gt_interest_zscore`: **importancia = 0**
+  - `funding_*` (todos): **importancia = 0** (consistente con EXP-002)
+  - `pm_*` (todos): **importancia = 0** — Polymarket solo tiene datos recientes, histórico nulo
+  - `regime_*`: pequeña importancia (##) — consistente con EXP-002
+- **Conclusiones:**
+  - **H-004 (OI):** Importancia = 0. OI no aporta señal predictiva. **❌ Refutada.**
+  - **H-007 (Google Trends):** Importancia = 0. Trends diarios no predicen movimiento horario. **❌ Refutada.**
+  - **H-010 (Cross-asset):** Importancia marginal (macro volatility, ETH return). No mejora el modelo. **❌ Refutada por ahora — señal insuficiente.**
+  - **General:** Más features no mejoran el modelo (48.8% vs 49.4% baseline). Alta varianza entre folds (44-54.8%). El problema es fundamental: 68 features / 720 train samples = ratio demasiado alto para LightGBM sin regularización fuerte.
+  - **Hipótesis emergente:** El modelo necesita feature selection agresivo (mantener solo top ~10 features) antes de añadir más señal.
+- **Siguiente pasos:**
+  1. Feature selection: entrenar con solo top 10-15 features (las que consistentemente aparecen en múltiples folds)
+  2. Probar H-008 (ensemble) o H-009 (ventana corta de entrenamiento)
+  3. Esperar más datos de Polymarket real-time antes de evaluar features pm_*

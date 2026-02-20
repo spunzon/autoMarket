@@ -6,6 +6,16 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-20
 
+### research: EXP-003 — Full feature set (68 features, 180-day backfill)
+
+- **2017 muestras, 10 folds** — setup más robusto que EXP-001/002
+- **Accuracy: 48.8% | ROC-AUC: 0.500** — aún indistinguible de azar
+- **Nuevas features refutadas:** H-004 (OI importancia=0), H-007 (Google Trends importancia=0), H-010 (cross-asset marginal, no mejora)
+- **Conclusión:** Más features no ayudan. El problema es 68 features / 720 train samples = overfitting. Siguiente paso: feature selection agresivo (top 10-15) antes de añadir más señal.
+- **VM collector funcionando** con todos los sources. Datos acumulándose 24/7.
+
+---
+
 ### fix: Collector local integration bugs (pre-VM validation)
 
 - **asyncio event loop crash** (`RuntimeError: no running event loop`): restructured `run_worker()` with `asyncio.run(_main())` so `AsyncIOScheduler.start()` runs inside a live loop

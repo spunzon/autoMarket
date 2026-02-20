@@ -31,12 +31,10 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - Prioridad: **Media**
   - Estado: ⏳
 
-- [ ] **H-004: Open interest changes como señal**
+- [x] **H-004: Open interest changes como señal** → ❌ EXP-003
   - Idea: Cambios bruscos en open interest de futuros preceden movimientos
-  - Justificación: OI subiendo + precio subiendo = convicción. OI subiendo + precio bajando = short squeeze inminente
-  - Dependencia: Necesita endpoint de Binance Futures API para OI
-  - Prioridad: **Media**
-  - Estado: ⏳
+  - Resultado: oi_change_1h/4h/24h e oi_current con importancia = 0 en EXP-003 (2017 muestras, 10 folds)
+  - Estado: ❌ Refutada
 
 - [ ] **H-005: Liquidaciones como señal contraria**
   - Idea: Cascadas de liquidaciones agotan momentum y preceden reversión
@@ -50,12 +48,11 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - Prioridad: **Baja** (complejidad alta)
   - Estado: ⏳
 
-- [ ] **H-007: Google Trends como feature de sentimiento**
+- [x] **H-007: Google Trends como feature de sentimiento** → ❌ EXP-003
   - Idea: Rolling mean de búsquedas "Bitcoin" en Google Trends. Signal = interest > media 7d
-  - Justificación: Paper Frontiers AI (2026) muestra que sentiment via Google Trends contribuye significativamente al ensemble (1640% vs 304% sin él). Gratis, fácil de integrar via Pytrends API.
-  - Fuente: `docs/research/sources/frontiers-btc-prediction-2025.md`
-  - Prioridad: **Alta** — bajo coste, evidencia publicada
-  - Estado: ⏳
+  - Resultado: gt_interest, gt_interest_ma7, gt_interest_zscore con importancia = 0 en EXP-003
+  - Nota: Datos diarios no son granulares suficiente para predecir movimientos horarios. El paper de Frontiers usa datos a mayor escala temporal.
+  - Estado: ❌ Refutada (resolución diaria insuficiente para predicción 1h)
 
 - [ ] **H-008: Ensemble de modelos heterogéneos**
   - Idea: Combinar LightGBM + LSTM + GRU con weighted voting
@@ -70,12 +67,11 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - Prioridad: **Alta** — trivial de probar, solo cambiar parámetro
   - Estado: ⏳
 
-- [ ] **H-010: Cross-asset features (ETH, S&P 500, DXY, oro)**
-  - Idea: Usar precio/returns de activos correlacionados como features. BTC no se mueve en vacío.
-  - Justificación: Múltiples papers y surveys confirman que cross-asset data (otros cryptos, índices, commodities) aporta señal explicativa. BTC correlaciona con risk-on/risk-off macro.
-  - Datos: ETH/USDT (Binance), S&P 500 y DXY (Yahoo Finance / yfinance), Oro (Yahoo Finance)
-  - Prioridad: **Alta** — datos gratuitos, fácil integración, fundamentalmente distinto a indicadores técnicos de BTC
-  - Estado: ⏳
+- [x] **H-010: Cross-asset features (ETH, S&P 500, DXY, oro)** → ❌ EXP-003
+  - Idea: Usar precio/returns de activos correlacionados como features.
+  - Resultado: Importancia marginal (pequeña presencia en top features) pero no mejora el modelo agregado. Accuracy 48.8% vs 49.4% baseline.
+  - Nota: Señal puede existir pero se pierde con 68 features totales. Pendiente re-evaluar con feature selection.
+  - Estado: ❌ Refutada (en configuración actual con 68 features)
 
 ## Refutadas
 

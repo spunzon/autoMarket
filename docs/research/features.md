@@ -43,20 +43,26 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | funding_rate_change | Derivados | 002 | #0 | ❌ | Nueva en EXP-002. Sin señal |
 | funding_extreme | Derivados | 002 | #0 | ❌ | Nueva en EXP-002. Sin señal |
 | funding_cumulative_3d | Derivados | 002 | #0 | ❌ | Nueva en EXP-002. Sin señal |
-| regime_transition_prob | Estructura | 002 | **#5** | 🧪 | HMM 3 estados. Prometedora, necesita más datos |
-| regime_max_prob | Estructura | 002 | #14 | 🧪 | Confianza de asignación de estado |
-| regime_low_vol_prob | Estructura | 002 | #17 | 🧪 | P(régimen calmo) |
-| regime_high_vol_prob | Estructura | 002 | #23 | 🧪 | P(régimen volátil) |
-| pm_* (Polymarket) | Sentimiento | — | N/A | ⏳ | Null en backfill (no se recogía) |
-| return_7d | Returns | — | N/A | ⏳ | Null (datos insuficientes al inicio del backfill) |
+| regime_transition_prob | Estructura | 002/003 | pequeña | 🧪 | HMM 3 estados. Pequeña importancia en EXP-003. Necesita más datos |
+| regime_max_prob | Estructura | 002/003 | pequeña | 🧪 | |
+| regime_low_vol_prob | Estructura | 002/003 | pequeña | 🧪 | |
+| regime_high_vol_prob | Estructura | 002/003 | pequeña | 🧪 | |
+| oi_current | Derivados | 003 | 0 | ❌ | H-004. Sin señal para 1h. |
+| oi_change_1h / oi_change_4h / oi_change_24h | Derivados | 003 | 0 | ❌ | H-004. Sin señal. |
+| gt_interest / gt_interest_ma7 / gt_interest_zscore | Sentimiento | 003 | 0 | ❌ | H-007. Trends diarios no predicen movimiento horario. |
+| eth_return_1h / eth_return_4h / eth_return_24h | Cross-asset | 003 | pequeña | ❌ | H-010. Marginal, no mejora el modelo. |
+| eth_volatility_1h / eth_btc_return_diff_1h | Cross-asset | 003 | pequeña | ❌ | H-010. Marginal. |
+| sp500_return_1h / sp500_return_24h / sp500_volatility_24h | Macro | 003 | pequeña | ❌ | H-010. Marginal. |
+| gold_return_1h / gold_return_24h / gold_volatility_24h | Macro | 003 | pequeña | ❌ | H-010. Marginal. |
+| dxy_return_1h / dxy_return_24h / dxy_volatility_24h | Macro | 003 | pequeña | ❌ | H-010. Marginal. |
+| pm_* (Polymarket) | Sentimiento | 003 | 0 | ⏳ | Solo datos recientes. Re-evaluar en 30+ días de datos reales. |
+| return_7d | Returns | — | N/A | ❌ | Null (datos insuficientes al inicio del backfill). Descartada. |
 
 ## Features pendientes de evaluar
 
 | Feature candidata | Categoría | Hipótesis | Estado |
 |-------------------|-----------|-----------|--------|
 | Order flow imbalance | Microestructura | H-003 | ⏳ |
-| Open interest changes | Derivados | H-004 | ⏳ |
-| Google Trends sentiment | Sentimiento | H-007 | ⏳ |
-| Ensemble models (LSTM+GRU) | Modelo | H-008 | ⏳ |
+| Feature selection (top 10) | Meta | H-009 | ⏳ Prioritario |
+| Ensemble models | Modelo | H-008 | ⏳ |
 | Shorter train window (240h) | Parámetro | H-009 | ⏳ |
-| Cross-asset (ETH, S&P, DXY, oro) | Macro/Cross-asset | H-010 | ⏳ |
