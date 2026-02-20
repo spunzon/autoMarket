@@ -327,9 +327,20 @@ def get_liquidations(
 
 
 def upsert_google_trends(session: Session, data: list[GoogleTrendsData]) -> int:
-    """Upsert Google Trends interest records. Returns count of rows affected."""
+    """Upsert Google Trends interest records. Returns count of rows affected.
+
+    Deduplicates by (timestamp, keyword) before inserting — pytrends may return
+    hourly data that we normalize to daily (midnight UTC), producing duplicates.
+    Last value for each key wins.
+    """
     if not data:
         return 0
+
+    # Deduplicate: keep last value per (timestamp, keyword)
+    seen: dict[tuple, GoogleTrendsData] = {}
+    for d in data:
+        seen[(d.timestamp, d.keyword)] = d
+    data = list(seen.values())
 
     rows = [
         {
