@@ -59,3 +59,4 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | Google Trends sentiment | Sentimiento | H-007 | ⏳ |
 | Ensemble models (LSTM+GRU) | Modelo | H-008 | ⏳ |
 | Shorter train window (240h) | Parámetro | H-009 | ⏳ |
+| Cross-asset (ETH, S&P, DXY, oro) | Macro/Cross-asset | H-010 | ⏳ |

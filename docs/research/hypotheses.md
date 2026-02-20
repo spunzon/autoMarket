@@ -70,6 +70,13 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - Prioridad: **Alta** — trivial de probar, solo cambiar parámetro
   - Estado: ⏳
 
+- [ ] **H-010: Cross-asset features (ETH, S&P 500, DXY, oro)**
+  - Idea: Usar precio/returns de activos correlacionados como features. BTC no se mueve en vacío.
+  - Justificación: Múltiples papers y surveys confirman que cross-asset data (otros cryptos, índices, commodities) aporta señal explicativa. BTC correlaciona con risk-on/risk-off macro.
+  - Datos: ETH/USDT (Binance), S&P 500 y DXY (Yahoo Finance / yfinance), Oro (Yahoo Finance)
+  - Prioridad: **Alta** — datos gratuitos, fácil integración, fundamentalmente distinto a indicadores técnicos de BTC
+  - Estado: ⏳
+
 ## Refutadas
 
 - [x] **H-000: Indicadores técnicos estándar predicen BTC 1h** → ❌ EXP-001
