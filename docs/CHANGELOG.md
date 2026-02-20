@@ -4,6 +4,41 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ---
 
+## 2026-02-20
+
+### Experiments H-001 + H-002: Regime & Funding Features 🧪
+
+**H-001: Market regime (HMM) como feature**
+- Implementado `src/features/regime.py` — HMM de 3 estados sobre returns + volatilidad
+- Features: `regime_low_vol_prob`, `regime_high_vol_prob`, `regime_max_prob`, `regime_transition_prob`
+- `regime_transition_prob` ranked 5th en feature importance (modelo la usa activamente)
+- Fix: `covariance_type="diag"` + `min_covar=1e-3` para estabilidad numérica
+- **Estado: ⏳ Inconcluso** — muestra señal pero datos insuficientes para confirmar
+
+**H-002: Funding rate divergence predice reversión**
+- Backfilled 270 funding rates (90 días, Binance Futures API)
+- Features nuevas: `funding_rate_ma`, `funding_rate_change`, `funding_extreme`, `funding_cumulative_3d`
+- **Todas las funding features con importancia = 0** en el modelo
+- **Estado: ❌ Refutada** — funding rate no aporta señal predictiva para BTC 1h
+
+**EXP-002 combinado (47 features, 551 muestras, 1 fold):**
+- Accuracy: 43.5% | ROC-AUC: 0.421 | Brier: 0.329
+- Peor que baseline (49.4%) pero solo 1 fold (336 train / 168 test)
+- Causa probable: overfitting por demasiadas features (47) vs pocas muestras (336)
+- **Conclusión: Necesitamos más datos y feature selection antes de añadir features**
+
+### Sprint 4 plan creado 📋
+- `docs/plans/active/sprint-4-decision-layer.md`
+- 10 pasos: edge calculator → Kelly criterion → paper trading → risk manager → dashboard
+- Prerrequisito: modelo con accuracy >52% antes de que paper trading tenga valor
+
+### Mejoras de infraestructura
+- `scripts/backfill_funding.py` — script para backfill de funding rates
+- Pipeline resiliente: `FeaturePipeline.fit()` maneja all-NaN features con fallback a 0
+- 156 tests passing (64 feature + 92 otros)
+
+---
+
 ## 2026-02-19
 
 ### Backfill histórico completado ✅

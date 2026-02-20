@@ -12,14 +12,16 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - Idea: HMM de 2-3 estados (bull/bear/sideways) sobre returns + volatilidad, usado como feature categórica
   - Justificación: Un modelo único promedia dinámicas opuestas (momentum vs reversión). El régimen separa contextos.
   - Prioridad: **Alta** — bajo coste de implementar, potencialmente alto impacto
-  - Estado: ⏳
+  - Estado: ⏳ — EXP-002 muestra importancia (#5 regime_transition_prob) pero datos insuficientes para confirmar
+  - Implementación: `src/features/regime.py` (GaussianHMM 3 estados, diag covariance)
 
-- [ ] **H-002: Funding rate divergence predice reversión**
+- [x] **H-002: Funding rate divergence predice reversión** → ❌ EXP-002
   - Idea: Cuando funding rate extremo (positivo o negativo), el mercado tiende a revertir
   - Justificación: Funding rate refleja apalancamiento del mercado. Extremos → liquidaciones → reversión
-  - Dependencia: Necesita backfill de funding rates (actualmente null)
-  - Prioridad: **Alta**
-  - Estado: ⏳
+  - Dependencia: ~~Necesita backfill de funding rates~~ Completado (270 rates, 90 días)
+  - Prioridad: ~~Alta~~ Cerrada
+  - Estado: ❌ — Todas las features de funding con importancia 0 en LightGBM. Sin señal.
+  - Implementación: Extendido `src/features/volume.py` con 4 features adicionales
 
 - [ ] **H-003: Order flow imbalance en ventana corta**
   - Idea: Ratio agresivo compra/venta en ventanas de 5-15min predice dirección inmediata
@@ -52,3 +54,6 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
 
 - [x] **H-000: Indicadores técnicos estándar predicen BTC 1h** → ❌ EXP-001
   - 32 features técnicas + temporales. Accuracy 49.4%, ROC-AUC 0.505. Coin flip.
+
+- [x] **H-002: Funding rate divergence predice reversión** → ❌ EXP-002
+  - 6 funding features (rate, zscore, ma, change, extreme, cumulative_3d). Todas con importancia 0.

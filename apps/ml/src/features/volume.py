@@ -1,4 +1,4 @@
-"""Volume features: volume ratios, buy/sell pressure, activity, funding (10 features)."""
+"""Volume features: volume ratios, buy/sell pressure, activity, funding (14 features)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ def compute_volume_features(
     funding_rates: pd.DataFrame,
     config: FeatureConfig,
 ) -> dict[str, float | None]:
-    """Compute 10 volume/funding features.
+    """Compute 14 volume/funding features.
 
     klines_1h: timestamp, open, high, low, close, volume, taker_buy_volume, num_trades
     funding_rates: timestamp, funding_rate
@@ -131,24 +131,58 @@ def _compute_activity(klines_1h: pd.DataFrame, config: FeatureConfig) -> dict[st
 
 
 def _compute_funding(funding_rates: pd.DataFrame, config: FeatureConfig) -> dict[str, float | None]:
-    """Current funding rate and z-score vs 30d history."""
-    result: dict[str, float | None] = {}
+    """Current funding rate, z-score, divergence features (6 features total)."""
+    none_result = {
+        "funding_rate": None,
+        "funding_rate_zscore": None,
+        "funding_rate_ma": None,
+        "funding_rate_change": None,
+        "funding_extreme": None,
+        "funding_cumulative_3d": None,
+    }
 
     if funding_rates is None or len(funding_rates) == 0:
-        return {"funding_rate": None, "funding_rate_zscore": None}
+        return none_result
 
     rates = funding_rates["funding_rate"]
-    result["funding_rate"] = float(rates.iloc[-1])
+    result: dict[str, float | None] = {}
+    current_rate = float(rates.iloc[-1])
+    result["funding_rate"] = current_rate
 
     # Z-score needs at least 2 data points for meaningful std
     if len(rates) < 2:
         result["funding_rate_zscore"] = None
+        result["funding_extreme"] = None
     else:
         mean = float(rates.mean())
         std = float(rates.std())
         if std <= 0:
             result["funding_rate_zscore"] = None
+            result["funding_extreme"] = None
         else:
-            result["funding_rate_zscore"] = (float(rates.iloc[-1]) - mean) / std
+            zscore = (current_rate - mean) / std
+            result["funding_rate_zscore"] = zscore
+            threshold = config.funding_extreme_threshold
+            result["funding_extreme"] = 1.0 if abs(zscore) > threshold else 0.0
+
+    # Moving average of funding rate
+    ma_window = config.funding_ma_window
+    if len(rates) >= ma_window:
+        result["funding_rate_ma"] = float(rates.iloc[-ma_window:].mean())
+    else:
+        result["funding_rate_ma"] = None
+
+    # Change from previous funding rate
+    if len(rates) >= 2:
+        result["funding_rate_change"] = current_rate - float(rates.iloc[-2])
+    else:
+        result["funding_rate_change"] = None
+
+    # Cumulative funding over last 3 days (9 x 8h observations)
+    cum_window = config.funding_ma_window  # same as MA window (3 days)
+    if len(rates) >= cum_window:
+        result["funding_cumulative_3d"] = float(rates.iloc[-cum_window:].sum())
+    else:
+        result["funding_cumulative_3d"] = None
 
     return result

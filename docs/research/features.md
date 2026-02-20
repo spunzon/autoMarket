@@ -37,16 +37,22 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | is_asia/europe/us_market_hours | Temporal | 001 | ~0 | ❌ | |
 | is_market_open/close_hour | Temporal | 001 | ~0 | ❌ | |
 | is_weekend | Temporal | 001 | ~0 | ❌ | |
-| funding_rate | Derivados | — | N/A | ⏳ | Null en backfill (no se recogía). Pendiente H-002 |
-| funding_rate_zscore | Derivados | — | N/A | ⏳ | Null en backfill |
-| pm_* (Polymarket) | Sentimiento | — | N/A | ⏳ | Null en backfill |
+| funding_rate | Derivados | 002 | #0 (sin uso) | ❌ | Backfilled (270 rates). Sin señal para 1h |
+| funding_rate_zscore | Derivados | 002 | #29 (leve) | ❌ | Apenas usada |
+| funding_rate_ma | Derivados | 002 | #0 | ❌ | Nueva en EXP-002. Sin señal |
+| funding_rate_change | Derivados | 002 | #0 | ❌ | Nueva en EXP-002. Sin señal |
+| funding_extreme | Derivados | 002 | #0 | ❌ | Nueva en EXP-002. Sin señal |
+| funding_cumulative_3d | Derivados | 002 | #0 | ❌ | Nueva en EXP-002. Sin señal |
+| regime_transition_prob | Estructura | 002 | **#5** | 🧪 | HMM 3 estados. Prometedora, necesita más datos |
+| regime_max_prob | Estructura | 002 | #14 | 🧪 | Confianza de asignación de estado |
+| regime_low_vol_prob | Estructura | 002 | #17 | 🧪 | P(régimen calmo) |
+| regime_high_vol_prob | Estructura | 002 | #23 | 🧪 | P(régimen volátil) |
+| pm_* (Polymarket) | Sentimiento | — | N/A | ⏳ | Null en backfill (no se recogía) |
 | return_7d | Returns | — | N/A | ⏳ | Null (datos insuficientes al inicio del backfill) |
 
 ## Features pendientes de evaluar
 
 | Feature candidata | Categoría | Hipótesis | Estado |
 |-------------------|-----------|-----------|--------|
-| Régimen de mercado (HMM) | Estructura | H-001 | ⏳ |
-| Funding rate divergence | Derivados | H-002 | ⏳ |
 | Order flow imbalance | Microestructura | H-003 | ⏳ |
 | Open interest changes | Derivados | H-004 | ⏳ |

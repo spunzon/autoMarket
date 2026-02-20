@@ -12,6 +12,7 @@ from sklearn.preprocessing import RobustScaler
 from src.features.config import FeatureConfig
 from src.features.polymarket_features import compute_polymarket_features
 from src.features.price import compute_price_features
+from src.features.regime import compute_regime_features
 from src.features.temporal import compute_temporal_features
 from src.features.volume import compute_volume_features
 
@@ -46,6 +47,7 @@ class FeaturePipeline:
         result.update(compute_price_features(klines_1h, klines_5m, self.config))
         result.update(compute_volume_features(klines_1h, funding_rates, self.config))
         result.update(compute_temporal_features(timestamp))
+        result.update(compute_regime_features(klines_1h, self.config))
 
         if self.config.include_polymarket:
             result.update(compute_polymarket_features(polymarket_data, self.config))
@@ -69,6 +71,8 @@ class FeaturePipeline:
         df = df.apply(pd.to_numeric, errors="coerce")
         medians = df.median()
         df = df.fillna(medians)
+        # Fallback: features that are all-None have NaN median → fill with 0
+        df = df.fillna(0.0)
 
         self._scaler = RobustScaler()
         self._scaler.fit(df.values)

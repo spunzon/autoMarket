@@ -27,3 +27,44 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
 - **Conclusión:** Indistinguible de azar. Indicadores técnicos estándar no tienen poder predictivo para BTC 1h. Están demasiado arbitrados.
 - **Script:** `scripts/train_and_evaluate.py`
 - **Siguiente:** Probar régimen de mercado como feature (H-001)
+
+---
+
+## EXP-002 — Regime (HMM) + Funding Rate Divergence
+- **Fecha:** 2026-02-20
+- **Hipótesis:** H-001 (régimen de mercado) + H-002 (funding rate divergence)
+- **Setup:**
+  - Modelo: LightGBM (GradientBoostPredictor, parámetros por defecto)
+  - Features nuevas H-001: `regime_low_vol_prob`, `regime_high_vol_prob`, `regime_max_prob`, `regime_transition_prob` (HMM 3 estados, covariance_type=diag)
+  - Features nuevas H-002: `funding_rate_ma`, `funding_rate_change`, `funding_extreme`, `funding_cumulative_3d` (+ 2 existentes: funding_rate, funding_rate_zscore)
+  - Datos: 551 muestras etiquetadas, BTCUSDT 1h (misma ventana que EXP-001 pero features re-computadas)
+  - Validación: Walk-forward, **1 fold** (336 train / 168 test / 168 step). Solo 1 fold por cambio en datos (EXP-001 tenía 1992 muestras, ahora 551 por re-backfill más estricto)
+  - Target: 252 up (45.7%) / 299 down (54.3%)
+  - 47 features totales (1 dropped: return_7d)
+- **Resultado:**
+  | Métrica | EXP-002 | EXP-001 (baseline) |
+  |---------|---------|-------------------|
+  | Accuracy | 43.5% | 49.4% |
+  | ROC-AUC | 0.421 | 0.505 |
+  | Brier Score | 0.329 | 0.293 |
+  | Log Loss | 0.910 | 0.806 |
+- **Feature importance (nuevas, por rango):**
+  - `regime_transition_prob`: **#5** — el modelo la usa activamente
+  - `regime_max_prob`: #14
+  - `regime_low_vol_prob`: #17
+  - `regime_high_vol_prob`: #23
+  - `funding_rate_zscore`: #29 (leve uso)
+  - `funding_rate`, `funding_rate_ma`, `funding_rate_change`, `funding_extreme`, `funding_cumulative_3d`: **#0** — sin uso
+- **Problemas metodológicos:**
+  - Solo 1 fold → resultados ruidosos, no comparables directamente con EXP-001 (9 folds)
+  - 47 features / 336 muestras = ratio muy alto → overfitting probable
+  - El re-backfill cambió el número de muestras (551 vs 1992), haciendo comparación difícil
+- **Conclusiones:**
+  - **H-001 (Régimen):** Features activas con importancia notable. `regime_transition_prob` es la 5ª feature más importante. Pero insufficient data para confirmar edge. **⏳ Inconcluso — requiere más datos.**
+  - **H-002 (Funding):** Todas las features de funding con importancia 0. El funding rate no aporta señal para predicción BTC 1h. **❌ Refutada.**
+  - **Problema fundamental:** Dataset demasiado pequeño. Necesitamos >2000 muestras con features completas para validación robusta (9+ folds).
+- **Siguiente pasos:**
+  1. Ampliar backfill a 180+ días para tener >2000 muestras con todas las features
+  2. Feature selection (eliminar features de importancia 0) antes de añadir más
+  3. Re-evaluar H-001 con más datos
+  4. Probar H-003 (order flow imbalance) como alternativa a H-002

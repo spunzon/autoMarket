@@ -19,7 +19,7 @@ from src.models.gradient_boost import GradientBoostPredictor
 
 
 def load_features_from_db():
-    """Load feature rows ordered by timestamp, return X, y, feature_names."""
+    """Load feature rows ordered by timestamp, return x_mat, y_vec, feature_names."""
     session = SessionLocal()
     try:
         rows = session.execute(
@@ -41,7 +41,7 @@ def load_features_from_db():
 
     print(f"Loaded {len(labeled)} labeled feature rows (of {len(rows)} total)")
 
-    # Parse feature_data — drop features that are None in >50% of rows
+    # Parse feature_data -- drop features that are None in >50% of rows
     all_feats = [fd if isinstance(fd, dict) else json.loads(fd) for _, fd, _ in labeled]
     all_keys = sorted(all_feats[0].keys())
 
@@ -58,10 +58,10 @@ def load_features_from_db():
     if dropped:
         print(f"Dropped {len(dropped)} mostly-null features: {dropped}")
 
-    X = []
-    y = []
+    x_rows = []
+    y_vec = []
     skipped = 0
-    for i, (ts, fd, target) in enumerate(labeled):
+    for i, (_ts, _fd, target) in enumerate(labeled):
         feat = all_feats[i]
         row = []
         valid = True
@@ -72,30 +72,33 @@ def load_features_from_db():
                 break
             row.append(float(v))
         if valid:
-            X.append(row)
-            y.append(int(target))
+            x_rows.append(row)
+            y_vec.append(int(target))
         else:
             skipped += 1
 
     if skipped:
         print(f"Skipped {skipped} rows with NaN/missing in usable features")
 
-    X = np.array(X)
-    y = np.array(y)
+    x_mat = np.array(x_rows)
+    y_arr = np.array(y_vec)
 
-    print(f"Feature matrix: {X.shape[0]} samples × {X.shape[1]} features")
-    print(f"Target distribution: {np.sum(y==1)} up ({np.mean(y)*100:.1f}%) / {np.sum(y==0)} down ({(1-np.mean(y))*100:.1f}%)")
+    n_up = int(np.sum(y_arr == 1))
+    n_down = int(np.sum(y_arr == 0))
+    pct_up = np.mean(y_arr) * 100
+    print(f"Feature matrix: {x_mat.shape[0]} samples x {x_mat.shape[1]} features")
+    print(f"Target distribution: {n_up} up ({pct_up:.1f}%) / {n_down} down ({100 - pct_up:.1f}%)")
     print(f"Features: {feature_names}")
     print()
 
-    return X, y, feature_names
+    return x_mat, y_arr, feature_names
 
 
 def main():
-    X, y, feature_names = load_features_from_db()
+    x_mat, y_arr, feature_names = load_features_from_db()
 
-    if len(X) < 500:
-        print(f"WARNING: Only {len(X)} samples. Results will be noisy.\n")
+    if len(x_mat) < 500:
+        print(f"WARNING: Only {len(x_mat)} samples. Results will be noisy.\n")
 
     # Walk-forward validation
     print("=" * 60)
@@ -104,13 +107,13 @@ def main():
 
     result = walk_forward_validate(
         model_class=GradientBoostPredictor,
-        X=X,
-        y=y,
+        X=x_mat,
+        y=y_arr,
         feature_names=feature_names,
-        train_window=720,   # ~30 days of hourly data
-        test_window=168,    # ~1 week
-        step=168,           # non-overlapping test windows
-        min_train_size=336, # ~2 weeks minimum
+        train_window=720,  # ~30 days of hourly data
+        test_window=168,  # ~1 week
+        step=168,  # non-overlapping test windows
+        min_train_size=336,  # ~2 weeks minimum
     )
 
     if not result.folds:
@@ -119,11 +122,16 @@ def main():
 
     # Per-fold results
     print(f"\nCompleted {result.n_folds} folds:\n")
-    print(f"{'Fold':>4} {'Train':>6} {'Test':>5} {'Acc':>7} {'Brier':>7} {'ROC-AUC':>8}")
+    header = f"{'Fold':>4} {'Train':>6} {'Test':>5} {'Acc':>7} {'Brier':>7} {'ROC-AUC':>8}"
+    print(header)
     print("-" * 45)
     for f in result.folds:
         roc = f.metrics.roc_auc if f.metrics.roc_auc is not None else 0
-        print(f"{f.fold_idx:>4} {f.train_size:>6} {f.test_size:>5} {f.metrics.accuracy:>7.3f} {f.metrics.brier_score:>7.4f} {roc:>8.3f}")
+        acc = f.metrics.accuracy
+        brier = f.metrics.brier_score
+        line = f"{f.fold_idx:>4} {f.train_size:>6} {f.test_size:>5}"
+        line += f" {acc:>7.3f} {brier:>7.4f} {roc:>8.3f}"
+        print(line)
 
     # Aggregate
     agg = result.aggregate_metrics
@@ -145,16 +153,17 @@ def main():
     print("=" * 60)
 
     full_model = GradientBoostPredictor()
-    full_model.fit(X, y, feature_names=feature_names)
+    full_model.fit(x_mat, y_arr, feature_names=feature_names)
     importance = full_model.get_feature_importance()
 
     if importance:
         sorted_imp = sorted(importance.items(), key=lambda x: x[1], reverse=True)
         print(f"\n{'Feature':<30} {'Importance':>10}")
         print("-" * 42)
+        max_imp = max(importance.values())
         for name, imp in sorted_imp:
-            bar = "█" * int(imp / max(importance.values()) * 20) if max(importance.values()) > 0 else ""
-            print(f"{name:<30} {imp:>10.1f}  {bar}")
+            bar_len = int(imp / max_imp * 20) if max_imp > 0 else 0
+            print(f"{name:<30} {imp:>10.1f}  {'#' * bar_len}")
 
     print("\nDone.")
 

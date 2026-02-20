@@ -29,6 +29,16 @@ class FeatureConfig:
 
     # Funding rate — zscore lookback in days
     funding_zscore_days: int = 30
+    # Funding rate MA window in number of observations (8h intervals)
+    funding_ma_window: int = 9  # 3 days of 8h funding rates
+    # Funding extreme z-score threshold
+    funding_extreme_threshold: float = 2.0
+
+    # Regime (HMM) — H-001
+    regime_n_states: int = 3
+    regime_min_bars: int = 100  # minimum 1h bars to fit HMM
+    regime_vol_window: int = 12  # rolling vol window (hours) for HMM observations
+    regime_hmm_iter: int = 50  # max EM iterations
 
     # Polymarket — toggle inclusion
     include_polymarket: bool = True

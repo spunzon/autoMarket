@@ -76,8 +76,8 @@ class TestComputeFeatures:
         result = pipe.compute_features_for_hour(
             ts, _make_klines_1h(), _make_klines_5m(), _make_funding(), _make_polymarket()
         )
-        # 15 price + 10 volume + 10 temporal + 5 polymarket = 40
-        assert len(result) == 40
+        # 15 price + 14 volume + 10 temporal + 4 regime + 5 polymarket = 48
+        assert len(result) == 48
 
     def test_no_pm_keys_when_disabled(self):
         pipe = FeaturePipeline(FeatureConfig(include_polymarket=False))
@@ -86,8 +86,8 @@ class TestComputeFeatures:
             ts, _make_klines_1h(), _make_klines_5m(), _make_funding()
         )
         assert not any(k.startswith("pm_") for k in result)
-        # 15 price + 10 volume + 10 temporal = 35
-        assert len(result) == 35
+        # 15 price + 14 volume + 10 temporal + 4 regime = 43
+        assert len(result) == 43
 
 
 class TestFitTransform:
