@@ -9,8 +9,23 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from src.data.db.models import Feature, RawFunding, RawKline, RawPolymarket
-from src.data.schemas import FundingRateData, OHLCVData, PolymarketData
+from src.data.db.models import (
+    Feature,
+    RawFunding,
+    RawGoogleTrends,
+    RawKline,
+    RawLiquidation,
+    RawOpenInterest,
+    RawPolymarket,
+)
+from src.data.schemas import (
+    FundingRateData,
+    GoogleTrendsData,
+    LiquidationData,
+    OHLCVData,
+    OpenInterestData,
+    PolymarketData,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -206,6 +221,147 @@ def get_polymarket_snapshots(
     if since is not None:
         stmt = stmt.where(RawPolymarket.timestamp >= since)
     stmt = stmt.order_by(RawPolymarket.timestamp.asc())
+    return list(session.execute(stmt).scalars().all())
+
+
+# ------------------------------------------------------------------
+# Open Interest
+# ------------------------------------------------------------------
+
+
+def upsert_open_interest(session: Session, data: list[OpenInterestData]) -> int:
+    """Upsert open interest snapshots. Returns count of rows affected."""
+    if not data:
+        return 0
+
+    rows = [
+        {
+            "timestamp": d.timestamp,
+            "symbol": d.symbol,
+            "open_interest": d.open_interest,
+            "sum_open_interest_value": d.sum_open_interest_value,
+        }
+        for d in data
+    ]
+
+    stmt = pg_insert(RawOpenInterest).values(rows)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["timestamp", "symbol"],
+        set_={
+            "open_interest": stmt.excluded.open_interest,
+            "sum_open_interest_value": stmt.excluded.sum_open_interest_value,
+        },
+    )
+    session.execute(stmt)
+    session.commit()
+
+    logger.info("Upserted %d open interest records", len(rows))
+    return len(rows)
+
+
+def get_open_interest(
+    session: Session,
+    symbol: str = "BTCUSDT",
+    since: datetime | None = None,
+) -> list[RawOpenInterest]:
+    """Return open interest records ordered by timestamp ASC."""
+    stmt = select(RawOpenInterest).where(RawOpenInterest.symbol == symbol)
+    if since is not None:
+        stmt = stmt.where(RawOpenInterest.timestamp >= since)
+    stmt = stmt.order_by(RawOpenInterest.timestamp.asc())
+    return list(session.execute(stmt).scalars().all())
+
+
+# ------------------------------------------------------------------
+# Liquidations
+# ------------------------------------------------------------------
+
+
+def insert_liquidations(session: Session, data: list[LiquidationData]) -> int:
+    """Insert liquidation events, silently ignoring duplicates.
+
+    Uses ON CONFLICT DO NOTHING on (timestamp, symbol, side, price).
+    Returns count of newly inserted rows.
+    """
+    if not data:
+        return 0
+
+    rows = [
+        {
+            "timestamp": d.timestamp,
+            "symbol": d.symbol,
+            "side": d.side,
+            "qty": d.qty,
+            "price": d.price,
+            "notional": d.notional,
+        }
+        for d in data
+    ]
+
+    stmt = pg_insert(RawLiquidation).values(rows)
+    stmt = stmt.on_conflict_do_nothing(constraint="uq_liquidation")
+    result = session.execute(stmt)
+    session.commit()
+
+    inserted = result.rowcount if result.rowcount >= 0 else len(rows)
+    logger.info("Inserted %d liquidation records (of %d attempted)", inserted, len(rows))
+    return inserted
+
+
+def get_liquidations(
+    session: Session,
+    symbol: str = "BTCUSDT",
+    since: datetime | None = None,
+) -> list[RawLiquidation]:
+    """Return liquidation events ordered by timestamp ASC."""
+    stmt = select(RawLiquidation).where(RawLiquidation.symbol == symbol)
+    if since is not None:
+        stmt = stmt.where(RawLiquidation.timestamp >= since)
+    stmt = stmt.order_by(RawLiquidation.timestamp.asc())
+    return list(session.execute(stmt).scalars().all())
+
+
+# ------------------------------------------------------------------
+# Google Trends
+# ------------------------------------------------------------------
+
+
+def upsert_google_trends(session: Session, data: list[GoogleTrendsData]) -> int:
+    """Upsert Google Trends interest records. Returns count of rows affected."""
+    if not data:
+        return 0
+
+    rows = [
+        {
+            "timestamp": d.timestamp,
+            "keyword": d.keyword,
+            "interest": d.interest,
+        }
+        for d in data
+    ]
+
+    stmt = pg_insert(RawGoogleTrends).values(rows)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["timestamp", "keyword"],
+        set_={"interest": stmt.excluded.interest},
+    )
+    session.execute(stmt)
+    session.commit()
+
+    logger.info("Upserted %d Google Trends records", len(rows))
+    return len(rows)
+
+
+def get_google_trends(
+    session: Session,
+    keyword: str = "Bitcoin",
+    since: datetime | None = None,
+) -> list[RawGoogleTrends]:
+    """Return Google Trends records ordered by timestamp ASC."""
+    stmt = select(RawGoogleTrends).where(RawGoogleTrends.keyword == keyword)
+    if since is not None:
+        stmt = stmt.where(RawGoogleTrends.timestamp >= since)
+    stmt = stmt.order_by(RawGoogleTrends.timestamp.asc())
     return list(session.execute(stmt).scalars().all())
 
 

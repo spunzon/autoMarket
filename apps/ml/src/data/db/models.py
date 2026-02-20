@@ -5,6 +5,7 @@ from sqlalchemy import (
     Column,
     DateTime,
     Float,
+    Index,
     Integer,
     String,
     UniqueConstraint,
@@ -55,6 +56,40 @@ class RawPolymarket(Base):
     volume = Column(Float)
     spread = Column(Float)
     liquidity = Column(Float)
+
+
+class RawOpenInterest(Base):
+    __tablename__ = "raw_open_interest"
+
+    timestamp = Column(DateTime(timezone=True), primary_key=True)
+    symbol = Column(String, default="BTCUSDT", primary_key=True)
+    open_interest = Column(Float, nullable=False)
+    sum_open_interest_value = Column(Float)
+
+
+class RawLiquidation(Base):
+    __tablename__ = "raw_liquidations"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    timestamp = Column(DateTime(timezone=True), nullable=False)
+    symbol = Column(String, nullable=False)
+    side = Column(String, nullable=False)  # "BUY" or "SELL"
+    qty = Column(Float, nullable=False)
+    price = Column(Float, nullable=False)
+    notional = Column(Float)
+
+    __table_args__ = (
+        UniqueConstraint("timestamp", "symbol", "side", "price", name="uq_liquidation"),
+        Index("ix_raw_liquidations_timestamp", "timestamp"),
+    )
+
+
+class RawGoogleTrends(Base):
+    __tablename__ = "raw_google_trends"
+
+    timestamp = Column(DateTime(timezone=True), primary_key=True)
+    keyword = Column(String, primary_key=True)
+    interest = Column(Integer, nullable=False)
 
 
 class Feature(Base):

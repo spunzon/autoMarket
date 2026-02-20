@@ -10,9 +10,13 @@ import pandas as pd
 from sklearn.preprocessing import RobustScaler
 
 from src.features.config import FeatureConfig
+from src.features.cross_asset import compute_cross_asset_features
+from src.features.derivatives import compute_derivatives_features
+from src.features.macro import compute_macro_features
 from src.features.polymarket_features import compute_polymarket_features
 from src.features.price import compute_price_features
 from src.features.regime import compute_regime_features
+from src.features.sentiment import compute_sentiment_features
 from src.features.temporal import compute_temporal_features
 from src.features.volume import compute_volume_features
 
@@ -40,17 +44,38 @@ class FeaturePipeline:
         klines_5m: pd.DataFrame,
         funding_rates: pd.DataFrame,
         polymarket_data: pd.DataFrame | None = None,
+        eth_klines_1h: pd.DataFrame | None = None,
+        macro_klines: dict[str, pd.DataFrame] | None = None,
+        google_trends: pd.DataFrame | None = None,
+        open_interest: pd.DataFrame | None = None,
+        liquidations: pd.DataFrame | None = None,
     ) -> dict[str, float | None]:
         """Compute all raw features for a single hourly timestamp."""
         result: dict[str, float | None] = {}
 
-        result.update(compute_price_features(klines_1h, klines_5m, self.config))
+        price_features = compute_price_features(klines_1h, klines_5m, self.config)
+        result.update(price_features)
         result.update(compute_volume_features(klines_1h, funding_rates, self.config))
         result.update(compute_temporal_features(timestamp))
         result.update(compute_regime_features(klines_1h, self.config))
 
         if self.config.include_polymarket:
             result.update(compute_polymarket_features(polymarket_data, self.config))
+
+        if self.config.include_cross_asset:
+            btc_ret_1h = price_features.get("return_1h")
+            result.update(compute_cross_asset_features(eth_klines_1h, btc_ret_1h, self.config))
+
+        if self.config.include_macro:
+            result.update(compute_macro_features(macro_klines, self.config))
+
+        if self.config.include_sentiment:
+            result.update(compute_sentiment_features(google_trends, self.config))
+
+        if self.config.include_derivatives:
+            result.update(
+                compute_derivatives_features(open_interest, liquidations, timestamp, self.config)
+            )
 
         return result
 

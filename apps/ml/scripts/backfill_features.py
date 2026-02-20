@@ -3,7 +3,7 @@
 
 Reads all 1h klines, computes features + target for each timestamp,
 and upserts to the features table. Raw (unnormalized) features only —
-normalization happens during training in Sprint 3.
+normalization happens during training.
 
 Usage (inside ml-api container):
     python scripts/backfill_features.py
@@ -23,7 +23,10 @@ from sqlalchemy import distinct, select
 from src.data.db.models import RawKline
 from src.data.db.queries import (
     get_funding_rates,
+    get_google_trends,
     get_klines,
+    get_liquidations,
+    get_open_interest,
     get_polymarket_snapshots,
     upsert_feature,
 )
@@ -36,19 +39,17 @@ logger = logging.getLogger(__name__)
 BATCH_COMMIT_SIZE = 100
 LOOKBACK_DAYS = 7
 
+MACRO_SYMBOLS = ["ES=F", "GC=F", "DX-Y.NYB"]
+
 KLINE_COLS = [
-    "timestamp",
-    "open",
-    "high",
-    "low",
-    "close",
-    "volume",
-    "taker_buy_volume",
-    "taker_sell_volume",
-    "num_trades",
+    "timestamp", "open", "high", "low", "close", "volume",
+    "taker_buy_volume", "taker_sell_volume", "num_trades",
 ]
 FUNDING_COLS = ["timestamp", "funding_rate"]
 POLY_COLS = ["timestamp", "yes_price", "no_price", "volume", "spread"]
+OI_COLS = ["timestamp", "open_interest", "sum_open_interest_value"]
+LIQ_COLS = ["timestamp", "side", "qty", "price", "notional"]
+TRENDS_COLS = ["timestamp", "interest"]
 
 
 def _rows_to_df(rows: list, columns: list[str]) -> pd.DataFrame:
@@ -93,7 +94,7 @@ def run_backfill(skip_first: int = 168) -> None:
         print(f"Processing {process_count} timestamps...")
 
         # Load all 1h klines once for target computation
-        all_klines_1h_rows = get_klines(session, interval="1h")
+        all_klines_1h_rows = get_klines(session, symbol="BTCUSDT", interval="1h")
         all_klines_1h_df = _rows_to_df(all_klines_1h_rows, KLINE_COLS)
 
         t0 = time.monotonic()
@@ -106,15 +107,43 @@ def run_backfill(skip_first: int = 168) -> None:
             # IMPORTANT: use data strictly BEFORE ts to prevent look-ahead bias.
             # Features for hour T must only use data available before T starts.
             feature_cutoff = ts - timedelta(hours=1)
+
             klines_1h = _rows_to_df(
-                get_klines(session, interval="1h", since=since, until=feature_cutoff), KLINE_COLS
+                get_klines(session, "BTCUSDT", "1h", since=since, until=feature_cutoff),
+                KLINE_COLS,
             )
             klines_5m = _rows_to_df(
-                get_klines(session, interval="5m", since=since, until=feature_cutoff), KLINE_COLS
+                get_klines(session, "BTCUSDT", "5m", since=since, until=feature_cutoff),
+                KLINE_COLS,
             )
             funding = _rows_to_df(get_funding_rates(session, since=since), FUNDING_COLS)
+
             poly_rows = get_polymarket_snapshots(session, since=since)
             poly_df = _rows_to_df(poly_rows, POLY_COLS) if poly_rows else None
+
+            # ETH klines
+            eth_rows = get_klines(session, "ETHUSDT", "1h", since=since, until=feature_cutoff)
+            eth_klines_1h = _rows_to_df(eth_rows, KLINE_COLS) if eth_rows else None
+
+            # Macro klines (ES=F, GC=F, DX-Y.NYB)
+            macro_klines: dict[str, pd.DataFrame] = {}
+            for sym in MACRO_SYMBOLS:
+                rows = get_klines(session, sym, "1h", since=since, until=feature_cutoff)
+                df = _rows_to_df(rows, KLINE_COLS)
+                if not df.empty:
+                    macro_klines[sym] = df
+
+            # Google Trends (daily, forward-fill to hourly handled in feature fn)
+            trends_rows = get_google_trends(session, since=since)
+            google_trends = _rows_to_df(trends_rows, TRENDS_COLS) if trends_rows else None
+
+            # Open Interest
+            oi_rows = get_open_interest(session, since=since)
+            open_interest = _rows_to_df(oi_rows, OI_COLS) if oi_rows else None
+
+            # Liquidations
+            liq_rows = get_liquidations(session, since=since)
+            liquidations = _rows_to_df(liq_rows, LIQ_COLS) if liq_rows else None
 
             features = pipe.compute_features_for_hour(
                 timestamp=ts,
@@ -122,6 +151,11 @@ def run_backfill(skip_first: int = 168) -> None:
                 klines_5m=klines_5m,
                 funding_rates=funding,
                 polymarket_data=poly_df,
+                eth_klines_1h=eth_klines_1h,
+                macro_klines=macro_klines if macro_klines else None,
+                google_trends=google_trends,
+                open_interest=open_interest,
+                liquidations=liquidations,
             )
 
             # Compute target: find index in all_klines_1h_df

@@ -44,6 +44,34 @@ class PolymarketData(BaseModel):
     liquidity: float | None = None
 
 
+class OpenInterestData(BaseModel):
+    """Open interest snapshot from Binance futures."""
+
+    timestamp: datetime
+    symbol: str = "BTCUSDT"
+    open_interest: float
+    sum_open_interest_value: float = 0.0
+
+
+class LiquidationData(BaseModel):
+    """Single forced liquidation order from Binance futures."""
+
+    timestamp: datetime
+    symbol: str = "BTCUSDT"
+    side: str  # "BUY" or "SELL"
+    qty: float
+    price: float
+    notional: float = 0.0
+
+
+class GoogleTrendsData(BaseModel):
+    """Daily Google Trends interest snapshot."""
+
+    timestamp: datetime
+    keyword: str = "Bitcoin"
+    interest: int  # 0-100
+
+
 class FeatureVector(BaseModel):
     """Computed feature vector for a single timestamp."""
 

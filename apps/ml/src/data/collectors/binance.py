@@ -22,7 +22,7 @@ from tenacity import (
     wait_exponential,
 )
 
-from src.data.schemas import FundingRateData, OHLCVData
+from src.data.schemas import FundingRateData, LiquidationData, OHLCVData, OpenInterestData
 
 logger = logging.getLogger(__name__)
 
@@ -214,6 +214,133 @@ class BinanceCollector:
             )
             for entry in data
         ]
+
+    # ------------------------------------------------------------------
+    # Open Interest
+    # ------------------------------------------------------------------
+
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=1, max=10),
+        retry=retry_if_exception_type((httpx.HTTPStatusError, httpx.TransportError)),
+        reraise=True,
+    )
+    async def fetch_open_interest(self) -> OpenInterestData | None:
+        """Fetch current open interest for perpetual futures."""
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.get(
+                f"{FUTURES_BASE_URL}/fapi/v1/openInterest",
+                params={"symbol": self.symbol},
+            )
+            resp.raise_for_status()
+
+        raw = resp.json()
+        if not raw:
+            return None
+
+        return OpenInterestData(
+            timestamp=datetime.fromtimestamp(int(raw["time"]) / 1000, tz=UTC),
+            symbol=self.symbol,
+            open_interest=float(raw["openInterest"]),
+            sum_open_interest_value=0.0,
+        )
+
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=1, max=10),
+        retry=retry_if_exception_type((httpx.HTTPStatusError, httpx.TransportError)),
+        reraise=True,
+    )
+    async def fetch_open_interest_history(
+        self,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
+        period: str = "1h",
+        limit: int = 500,
+    ) -> list[OpenInterestData]:
+        """Fetch historical open interest (for backfill).
+
+        Endpoint: GET /futures/data/openInterestHist
+        period: 5m, 15m, 30m, 1h, 2h, 4h, 6h, 12h, 1d
+        limit: max 500 per request
+        """
+        params: dict[str, Any] = {
+            "symbol": self.symbol,
+            "period": period,
+            "limit": min(limit, 500),
+        }
+        if start_time:
+            params["startTime"] = _ms(start_time)
+        if end_time:
+            params["endTime"] = _ms(end_time)
+
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.get(
+                f"{FUTURES_BASE_URL}/futures/data/openInterestHist",
+                params=params,
+            )
+            resp.raise_for_status()
+
+        data = resp.json()
+        return [
+            OpenInterestData(
+                timestamp=datetime.fromtimestamp(int(entry["timestamp"]) / 1000, tz=UTC),
+                symbol=self.symbol,
+                open_interest=float(entry["sumOpenInterest"]),
+                sum_open_interest_value=float(entry["sumOpenInterestValue"]),
+            )
+            for entry in data
+        ]
+
+    # ------------------------------------------------------------------
+    # Liquidations
+    # ------------------------------------------------------------------
+
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=1, max=10),
+        retry=retry_if_exception_type((httpx.HTTPStatusError, httpx.TransportError)),
+        reraise=True,
+    )
+    async def fetch_recent_liquidations(self, limit: int = 100) -> list[LiquidationData]:
+        """Fetch recent forced liquidation orders.
+
+        Endpoint: GET /fapi/v1/allForceOrders
+        limit: max 1000, default 100
+        Note: only returns recent orders, no historical backfill available.
+        """
+        params: dict[str, Any] = {
+            "symbol": self.symbol,
+            "limit": min(limit, 1000),
+        }
+
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.get(
+                f"{FUTURES_BASE_URL}/fapi/v1/allForceOrders",
+                params=params,
+            )
+            resp.raise_for_status()
+
+        data = resp.json()
+        result = []
+        for entry in data:
+            try:
+                ts = datetime.fromtimestamp(int(entry["time"]) / 1000, tz=UTC)
+                qty = float(entry.get("executedQty", entry.get("origQty", 0)))
+                price = float(entry.get("averagePrice", entry.get("price", 0)))
+                result.append(
+                    LiquidationData(
+                        timestamp=ts,
+                        symbol=self.symbol,
+                        side=entry["side"],
+                        qty=qty,
+                        price=price,
+                        notional=qty * price,
+                    )
+                )
+            except (KeyError, ValueError, TypeError):
+                continue
+        return result
 
     # ------------------------------------------------------------------
     # 24h stats

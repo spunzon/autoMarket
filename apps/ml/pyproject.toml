@@ -25,6 +25,9 @@ dependencies = [
     "structlog>=24.4",
     # Cache
     "redis>=5.2",
+    # Market data
+    "yfinance>=0.2.36",
+    "pytrends>=4.9",
 ]
 
 [project.optional-dependencies]

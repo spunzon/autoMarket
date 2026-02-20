@@ -43,6 +43,20 @@ class FeatureConfig:
     # Polymarket — toggle inclusion
     include_polymarket: bool = True
 
+    # Cross-asset (ETH)
+    include_cross_asset: bool = True
+    eth_return_windows: tuple[int, ...] = (1, 4, 24)
+
+    # Macro (S&P 500, Gold, DXY via Yahoo Finance)
+    include_macro: bool = True
+    macro_symbols: tuple[str, ...] = ("ES=F", "GC=F", "DX-Y.NYB")
+
+    # Sentiment (Google Trends)
+    include_sentiment: bool = True
+
+    # Derivatives (Open Interest + Liquidations)
+    include_derivatives: bool = True
+
     # Minimum data requirements (in number of bars)
     min_5m_bars: int = 2016  # 7 days of 5m bars
     min_1h_bars: int = 168  # 7 days of 1h bars
