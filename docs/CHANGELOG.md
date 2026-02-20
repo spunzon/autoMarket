@@ -6,6 +6,17 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-20
 
+### fix: Collector local integration bugs (pre-VM validation)
+
+- **asyncio event loop crash** (`RuntimeError: no running event loop`): restructured `run_worker()` with `asyncio.run(_main())` so `AsyncIOScheduler.start()` runs inside a live loop
+- **Google Trends CardinalityViolation**: pytrends `now 7-d` returns hourly data normalized to daily midnight → duplicate `(timestamp, keyword)` pairs in one INSERT batch. Fixed: deduplicate with `seen` dict before INSERT
+- **SchedulerNotRunningError on shutdown**: `asyncio.Event` + `loop.add_signal_handler()` for graceful signal handling; wrapped `scheduler.shutdown()` in try/except
+- **allForceOrders 400 Bad Request**: Binance deprecated `/fapi/v1/allForceOrders` ("endpoint out of maintenance"). Removed liquidations REST collection; WebSocket stream needed for real-time data
+- **Yahoo Finance MultiIndex parsing bug**: `yfinance ≥0.2.x` returns MultiIndex columns `('Close','ES=F')` not `'Close'`. `row.get('Close')` returned a sub-Series → `pd.isna(Series)` raised `ValueError` → caught by `except` → 0 klines for all macro symbols silently. Fixed `_get_col()` to try tuple key `(col, symbol)` first
+- **Collector fully validated locally**: all 7 sources clean (BTC/ETH klines, funding, OI, Polymarket, macro ES=F/GC=F/DXY, Google Trends, features)
+
+---
+
 ### feat: Continuous data capture for all sources (Phase A — data-capture-all-sources plan)
 
 **Infrastructure:**
