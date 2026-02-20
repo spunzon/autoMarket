@@ -6,6 +6,33 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-20
 
+### feat: Continuous data capture for all sources (Phase A — data-capture-all-sources plan)
+
+**Infrastructure:**
+- Added `collector` service to docker-compose.yml — auto-starts `collect_tick()` worker 24/7
+- Added `yfinance` and `pytrends` dependencies
+
+**New DB tables:** `raw_open_interest`, `raw_liquidations`, `raw_google_trends`
+
+**New collectors:**
+- `YahooCollector` — hourly OHLCV for ES=F (S&P500), GC=F (Gold), DX-Y.NYB (DXY) via yfinance
+- `GoogleTrendsCollector` — daily Bitcoin search interest via pytrends (best-effort, 6h poll, 2 retries)
+- `BinanceCollector` extended — OI (current + 180d history) + liquidations (allForceOrders)
+
+**New feature modules:**
+- `features/cross_asset.py` — ETH returns (1h/4h/24h), volatility, ETH-BTC divergence
+- `features/macro.py` — S&P500/Gold/DXY returns (1h/24h) + volatility
+- `features/sentiment.py` — Google Trends interest, MA7, zscore
+- `features/derivatives.py` — OI current/change (1h/4h/24h), liq volume/ratio/count
+
+**Backfill scripts:** backfill_eth.py, backfill_macro.py, backfill_open_interest.py, backfill_google_trends.py
+
+**Tests:** test_collectors_new.py, test_features_new.py — all ruff-clean
+
+**Pending (VM required):** Alembic migration, start collector, run backfill, EXP-003
+
+---
+
 ### Experiments H-001 + H-002: Regime & Funding Features 🧪
 
 **H-001: Market regime (HMM) como feature**
