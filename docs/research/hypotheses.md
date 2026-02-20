@@ -50,6 +50,26 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - Prioridad: **Baja** (complejidad alta)
   - Estado: ⏳
 
+- [ ] **H-007: Google Trends como feature de sentimiento**
+  - Idea: Rolling mean de búsquedas "Bitcoin" en Google Trends. Signal = interest > media 7d
+  - Justificación: Paper Frontiers AI (2026) muestra que sentiment via Google Trends contribuye significativamente al ensemble (1640% vs 304% sin él). Gratis, fácil de integrar via Pytrends API.
+  - Fuente: `docs/research/sources/frontiers-btc-prediction-2025.md`
+  - Prioridad: **Alta** — bajo coste, evidencia publicada
+  - Estado: ⏳
+
+- [ ] **H-008: Ensemble de modelos heterogéneos**
+  - Idea: Combinar LightGBM + LSTM + GRU con weighted voting
+  - Justificación: Mismo paper muestra ensemble (FNN 0.4 + LSTM 0.3 + GRU 0.3) supera ampliamente modelos individuales
+  - Dependencia: Requiere implementar modelos secuenciales (LSTM/GRU) — más complejo
+  - Prioridad: **Media** — alto potencial pero alto coste de implementación
+  - Estado: ⏳
+
+- [ ] **H-009: Ventanas de entrenamiento más cortas**
+  - Idea: Probar train_window de 240h (~10 días) vs nuestros 720h (~30 días)
+  - Justificación: Paper usa rolling window de 10 días con buenos resultados. Ventanas cortas capturan régimen actual mejor.
+  - Prioridad: **Alta** — trivial de probar, solo cambiar parámetro
+  - Estado: ⏳
+
 ## Refutadas
 
 - [x] **H-000: Indicadores técnicos estándar predicen BTC 1h** → ❌ EXP-001

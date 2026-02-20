@@ -56,3 +56,6 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 |-------------------|-----------|-----------|--------|
 | Order flow imbalance | Microestructura | H-003 | ⏳ |
 | Open interest changes | Derivados | H-004 | ⏳ |
+| Google Trends sentiment | Sentimiento | H-007 | ⏳ |
+| Ensemble models (LSTM+GRU) | Modelo | H-008 | ⏳ |
+| Shorter train window (240h) | Parámetro | H-009 | ⏳ |
