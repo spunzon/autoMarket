@@ -324,32 +324,35 @@ def run_worker() -> None:
     )
     logger.info("Starting collector worker (interval=%dm)", COLLECTION_INTERVAL_MINUTES)
 
-    scheduler = AsyncIOScheduler()
-    scheduler.add_job(
-        collect_tick,
-        trigger="interval",
-        minutes=COLLECTION_INTERVAL_MINUTES,
-        id="collect_tick",
-        next_run_time=datetime.now(UTC),  # run immediately on start
-    )
+    async def _main() -> None:
+        scheduler = AsyncIOScheduler()
+        scheduler.add_job(
+            collect_tick,
+            trigger="interval",
+            minutes=COLLECTION_INTERVAL_MINUTES,
+            id="collect_tick",
+            next_run_time=datetime.now(UTC),  # run immediately on start
+        )
 
-    loop = asyncio.new_event_loop()
+        loop = asyncio.get_running_loop()
 
-    def _shutdown(signum, frame):
-        logger.info("Received signal %s, shutting down", signum)
-        scheduler.shutdown(wait=False)
-        loop.stop()
+        def _shutdown(signum, frame):
+            logger.info("Received signal %s, shutting down", signum)
+            scheduler.shutdown(wait=False)
+            loop.stop()
 
-    signal.signal(signal.SIGINT, _shutdown)
-    signal.signal(signal.SIGTERM, _shutdown)
+        signal.signal(signal.SIGINT, _shutdown)
+        signal.signal(signal.SIGTERM, _shutdown)
 
-    scheduler.start()
+        scheduler.start()
+        try:
+            # Block forever — scheduler runs jobs in background
+            await asyncio.Event().wait()
+        finally:
+            scheduler.shutdown(wait=False)
+            logger.info("Collector worker stopped")
 
-    try:
-        loop.run_forever()
-    finally:
-        loop.close()
-        logger.info("Collector worker stopped")
+    asyncio.run(_main())
 
 
 if __name__ == "__main__":
