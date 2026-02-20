@@ -334,22 +334,24 @@ def run_worker() -> None:
             next_run_time=datetime.now(UTC),  # run immediately on start
         )
 
+        stop_event = asyncio.Event()
         loop = asyncio.get_running_loop()
 
-        def _shutdown(signum, frame):
-            logger.info("Received signal %s, shutting down", signum)
-            scheduler.shutdown(wait=False)
-            loop.stop()
+        def _shutdown() -> None:
+            logger.info("Shutdown signal received")
+            stop_event.set()
 
-        signal.signal(signal.SIGINT, _shutdown)
-        signal.signal(signal.SIGTERM, _shutdown)
+        # asyncio-native signal handling (safe inside event loop)
+        loop.add_signal_handler(signal.SIGINT, _shutdown)
+        loop.add_signal_handler(signal.SIGTERM, _shutdown)
 
         scheduler.start()
         try:
-            # Block forever — scheduler runs jobs in background
-            await asyncio.Event().wait()
+            # Block until shutdown signal
+            await stop_event.wait()
         finally:
-            scheduler.shutdown(wait=False)
+            if scheduler.running:
+                scheduler.shutdown(wait=False)
             logger.info("Collector worker stopped")
 
     asyncio.run(_main())
