@@ -50,6 +50,12 @@ docs/        → All detailed documentation (see below)
 
 **Critical:** The plan's Progress Log is the source of truth for what happened. Update it continuously, not at the end. Every commit that advances a plan MUST include a Progress Log update.
 
+## Documentation Rules (MANDATORY — ALL work)
+
+1. **`docs/CHANGELOG.md`** — Update with EVERY meaningful change (bug fix, new feature, experiment, infra change). Chronological, newest first.
+2. **Commit messages** — Descriptive, prefixed (`research:`, `fix:`, `feat:`, `infra:`, `docs:`)
+3. **Push after committing** — Don't leave local-only commits.
+
 ## Research Protocol (MANDATORY for ML/feature/model work)
 
 Before ANY experiment (new feature, model change, hyperparameter tuning):
