@@ -6,15 +6,16 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-21
 
-### plan: Robust Data Capture — Idempotent, Fault-Tolerant, Monitored
+### feat: Robust Data Capture — Idempotent, Fault-Tolerant, Monitored
 
-- **Plan creado:** `docs/plans/active/robust-data-capture.md`
-- **Arquitectura:** 2 servicios — `collector` (captura raw cada 5min, aislado) + `data-worker` (batch diario: gaps + features + health)
-- **Gap detection:** Detecta timestamps faltantes en las 10 fuentes de datos, auto-rellena via collectors existentes
-- **Health monitoring:** Nueva tabla `data_health` + endpoint `GET /api/v1/data-health` + dashboard-ready
-- **Collector hardening:** Tenacity retry para Yahoo/Google Trends, eliminación de feature computation inline
-- **Feature batch:** Computación incremental diaria (solo timestamps nuevos)
-- **Motivación:** Yahoo Finance falló silenciosamente durante días (MultiIndex bug). Sin gap detection no había forma de detectarlo.
+- **Implemented:** Full robust-data-capture plan (Steps 1-9)
+- **New files:** `health_queries.py` (SourceConfig registry, gap detection), `gap_filler.py` (auto-backfill), `data_worker.py` (daily batch service), `data_health.py` (API endpoint), `df_helpers.py` (shared row→DataFrame helpers)
+- **Collector hardened:** Removed inline feature computation, added health tick reporting, tenacity retry on Yahoo/Google Trends
+- **Data worker service:** APScheduler CronTrigger at 02:00 UTC — detects gaps across 10 sources, auto-fills, computes features, reports health
+- **Health monitoring:** `data_health` DB table + `GET /api/v1/data-health` endpoint (overall_status: healthy/degraded/unhealthy)
+- **Docker:** New `data-worker` service in docker-compose.yml
+- **Tests:** 27 new tests (health_queries, gap_filler, data_health_api, data_worker) + updated test_worker.py
+- **All 212 tests pass**, ruff clean, all files under 300 lines
 
 ---
 

@@ -1,6 +1,6 @@
 # Plan: Robust Data Capture — Idempotent, Fault-Tolerant, Monitored
 
-**Status:** draft
+**Status:** approved
 **Sprint:** maintenance
 **Created:** 2026-02-21
 
@@ -621,3 +621,5 @@ Do NOT mark the plan as complete if integration tests have not been run and pass
 
 | Date | Agent | Update |
 |------|-------|--------|
+| 2026-02-21 | Claude | Steps 1-8 implemented: DataHealth model, health_queries.py (SourceConfig registry, gap detection, stats, upsert), collector hardened (removed feature computation, added health ticks, tenacity on Yahoo/Google Trends), gap_filler.py (auto-fill all sources), data_worker.py (daily batch: gaps + features + health), API `/data-health` endpoint, docker-compose data-worker service, 27 tests |
+| 2026-02-21 | Claude | Step 9: Ruff clean, all 212 tests pass (excluding 3 pre-existing pipeline count failures). Extracted shared df_helpers.py module. Updated test_worker.py for new collector architecture. All files under 300 lines. |

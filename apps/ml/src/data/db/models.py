@@ -130,3 +130,16 @@ class ModelRegistry(Base):
     is_active = Column(Boolean, default=False)
 
     __table_args__ = (UniqueConstraint("model_name", "version", name="uq_model_version"),)
+
+
+class DataHealth(Base):
+    __tablename__ = "data_health"
+
+    source = Column(String, primary_key=True)
+    status = Column(String, nullable=False, default="unknown")
+    last_success_at = Column(DateTime(timezone=True), nullable=True)
+    last_check_at = Column(DateTime(timezone=True), nullable=True)
+    total_records = Column(Integer, default=0)
+    gap_count = Column(Integer, default=0)
+    gap_hours = Column(JSONB, default=list)
+    details = Column(JSONB, default=dict)

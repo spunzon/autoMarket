@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pandas as pd
+from tenacity import retry, stop_after_attempt, wait_exponential
 
 from src.data.schemas import OHLCVData
 
@@ -28,8 +29,13 @@ logger = logging.getLogger(__name__)
 DEFAULT_SYMBOLS = ["ES=F", "GC=F", "DX-Y.NYB"]
 
 
+@retry(
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=2, min=2, max=30),
+    reraise=True,
+)
 def _download_sync(symbol: str, period: str, interval: str) -> pd.DataFrame:
-    """Synchronous yfinance download. Runs in thread pool."""
+    """Synchronous yfinance download. Runs in thread pool. Retries on failure."""
     import yfinance as yf
 
     df = yf.download(
