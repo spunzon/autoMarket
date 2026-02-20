@@ -4,6 +4,20 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ---
 
+## 2026-02-21
+
+### plan: Robust Data Capture — Idempotent, Fault-Tolerant, Monitored
+
+- **Plan creado:** `docs/plans/active/robust-data-capture.md`
+- **Arquitectura:** 2 servicios — `collector` (captura raw cada 5min, aislado) + `data-worker` (batch diario: gaps + features + health)
+- **Gap detection:** Detecta timestamps faltantes en las 10 fuentes de datos, auto-rellena via collectors existentes
+- **Health monitoring:** Nueva tabla `data_health` + endpoint `GET /api/v1/data-health` + dashboard-ready
+- **Collector hardening:** Tenacity retry para Yahoo/Google Trends, eliminación de feature computation inline
+- **Feature batch:** Computación incremental diaria (solo timestamps nuevos)
+- **Motivación:** Yahoo Finance falló silenciosamente durante días (MultiIndex bug). Sin gap detection no había forma de detectarlo.
+
+---
+
 ## 2026-02-20
 
 ### research: EXP-003 — Full feature set (68 features, 180-day backfill)
