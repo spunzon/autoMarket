@@ -67,3 +67,4 @@ apps/web/prisma/migrations/
 # Alembic
 apps/ml/alembic/versions/*.py
 !apps/ml/alembic/versions/.gitkeep
+apps/web/tsconfig.tsbuildinfo
