@@ -6,6 +6,14 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-21
 
+### feat: Data Explorer — Sentiment page with Trends + Polymarket (Step 5)
+
+- Sentiment page `/data/sentiment` with Google Trends chart + Polymarket contract explorer
+- TrendsChart: AreaChart of Bitcoin search interest (0-100 scale)
+- PolymarketExplorer: contract cards + YES/NO price LineChart with spread stats
+
+---
+
 ### feat: Data Explorer — Derivatives page with Funding + OI charts (Step 4)
 
 - Derivatives page `/data/derivatives` with funding rate + open interest charts

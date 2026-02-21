@@ -344,3 +344,11 @@ All routes use Prisma `$queryRaw` with `::float8` casts. Numeric→float8, times
 - `src/components/data/FundingChart.tsx` — LineChart with ReferenceLine at 0, dynamic color, interpretive text
 - `src/components/data/OIChart.tsx` — AreaChart with gradient, USD/BTC toggle, range selector
 - `src/app/data/derivatives/page.tsx` — stacked layout with both charts
+
+### Step 5 — Sentiment ✅
+**Date:** 2026-02-21
+
+- `src/hooks/use-data-sentiment.ts` — SWR hooks for Google Trends + Polymarket (contracts list + individual contract)
+- `src/components/data/TrendsChart.tsx` — AreaChart with gradient, 0-100 scale, range selector, explanatory text
+- `src/components/data/PolymarketExplorer.tsx` — contract cards + LineChart for YES/NO prices, spread stats
+- `src/app/data/sentiment/page.tsx` — stacked layout with TrendsChart + PolymarketExplorer
