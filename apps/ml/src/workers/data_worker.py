@@ -193,21 +193,23 @@ async def daily_health_check() -> None:
 
             stats = get_source_stats(session, source)
             last_data_at = stats["last_data_at"]
-
             is_stale = (
                 last_data_at is None
                 or (now - last_data_at).total_seconds() > source.freshness_hours * 3600
             )
-
+            recent_gaps = [g for g in gaps if g >= now - timedelta(hours=48)]
             if is_stale:
                 status = "stale"
-            elif gap_count > 0:
+            elif recent_gaps:
                 status = "gaps_detected"
             else:
                 status = "healthy"
 
             gap_hours_iso = [g.isoformat() for g in gaps[:100]]
             details: dict = {"total_records": stats["total_records"]}
+            if gap_count > 0:
+                details["recent_gap_count"] = len(recent_gaps)
+                details["historical_gap_count"] = gap_count - len(recent_gaps)
             if fill_count > 0:
                 details["last_fill_count"] = fill_count
             if fill_errors:

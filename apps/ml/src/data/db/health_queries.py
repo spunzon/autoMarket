@@ -161,15 +161,26 @@ def detect_gaps(
         return []
 
     model, filters = _SOURCE_QUERY_MAP[source.name]
+    interval_secs = int(source.expected_interval.total_seconds())
+
+    # Align query boundaries to the interval grid
+    aligned_since = _align_to_grid(since, interval_secs)
+    aligned_until = _align_to_grid(until, interval_secs)
 
     expected = _generate_expected_timestamps(
-        since, until, source.expected_interval, source.market_hours_only
+        aligned_since, aligned_until, source.expected_interval, source.market_hours_only
     )
     if not expected:
         return []
 
-    existing = _query_existing_timestamps(session, model, filters, since, until)
-    missing = sorted(expected - existing)
+    existing = _query_existing_timestamps(
+        session, model, filters, aligned_since, aligned_until
+    )
+    # Snap existing DB timestamps to the grid so non-aligned records
+    # (e.g., 14:03:22 stored for a 1h source) match expected slots.
+    existing_aligned = {_align_to_grid(ts, interval_secs) for ts in existing}
+
+    missing = sorted(expected - existing_aligned)
     return missing[:MAX_GAP_RESULTS]
 
 

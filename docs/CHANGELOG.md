@@ -6,6 +6,21 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-21
 
+### fix: align existing DB timestamps to grid + recent vs historical gap distinction
+
+- **open_interest/polymarket (500 gaps):** `_align_to_grid` was applied to expected timestamps
+  but NOT to existing DB timestamps. Sources whose collectors store non-aligned timestamps
+  (e.g., `14:03:22` instead of `14:00:00`) had zero matches, always capping at 500 gaps.
+  Fix: snap existing timestamps to the interval grid before set difference.
+- **macro_es/gc/dxy (198 gaps):** Same root cause — Yahoo Finance timestamps offset from grid.
+  22 weekdays × 9 market hours = 198 false gaps. Fixed by the same alignment.
+- **funding (91 historical gaps):** Status now distinguishes recent gaps (< 48h, actionable)
+  from historical gaps (acceptable). Sources with only historical gaps report "healthy"
+  with `recent_gap_count` / `historical_gap_count` in details.
+- Added tests for misaligned timestamp snapping in `detect_gaps`.
+
+---
+
 ### fix: gap_count always 500 due to misaligned expected timestamps
 
 - `detect_gaps` generated expected timestamps with arbitrary minutes/seconds/microseconds

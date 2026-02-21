@@ -112,6 +112,79 @@ class TestDetectGaps:
         )
         assert result == []
 
+    def test_misaligned_existing_timestamps_snapped_to_grid(self) -> None:
+        """DB timestamps with arbitrary offsets should be aligned before comparison.
+
+        This covers open_interest/polymarket where collectors may store
+        timestamps like 14:03:22 instead of 14:00:00.
+        """
+        from unittest.mock import patch
+
+        source = SourceConfig(
+            "open_interest", timedelta(hours=1), fillable=True, max_backfill_days=30
+        )
+        since = datetime(2026, 1, 5, 0, 0, tzinfo=UTC)
+        until = datetime(2026, 1, 5, 3, 0, tzinfo=UTC)
+
+        # Simulate DB returning offset timestamps (e.g., 3 min after each hour)
+        misaligned = {
+            datetime(2026, 1, 5, 0, 3, 22, tzinfo=UTC),
+            datetime(2026, 1, 5, 1, 2, 44, tzinfo=UTC),
+            datetime(2026, 1, 5, 2, 1, 11, tzinfo=UTC),
+            datetime(2026, 1, 5, 3, 4, 55, tzinfo=UTC),
+        }
+
+        with patch(
+            "src.data.db.health_queries._query_existing_timestamps",
+            return_value=misaligned,
+        ):
+
+            class FakeSession:
+                pass
+
+            result = detect_gaps(
+                FakeSession(),  # type: ignore[arg-type]
+                source,
+                since,
+                until,
+            )
+        # All 4 expected hours (0,1,2,3) covered by misaligned data → no gaps
+        assert result == []
+
+    def test_real_gaps_detected_with_misaligned_timestamps(self) -> None:
+        """Verify genuine gaps are still detected after alignment."""
+        from unittest.mock import patch
+
+        source = SourceConfig(
+            "open_interest", timedelta(hours=1), fillable=True, max_backfill_days=30
+        )
+        since = datetime(2026, 1, 5, 0, 0, tzinfo=UTC)
+        until = datetime(2026, 1, 5, 3, 0, tzinfo=UTC)
+
+        # Only hours 0 and 2 have data (misaligned); hours 1 and 3 are missing
+        misaligned = {
+            datetime(2026, 1, 5, 0, 3, 22, tzinfo=UTC),
+            datetime(2026, 1, 5, 2, 1, 11, tzinfo=UTC),
+        }
+
+        with patch(
+            "src.data.db.health_queries._query_existing_timestamps",
+            return_value=misaligned,
+        ):
+
+            class FakeSession:
+                pass
+
+            result = detect_gaps(
+                FakeSession(),  # type: ignore[arg-type]
+                source,
+                since,
+                until,
+            )
+        assert len(result) == 2
+        assert datetime(2026, 1, 5, 1, 0, tzinfo=UTC) in result
+        assert datetime(2026, 1, 5, 3, 0, tzinfo=UTC) in result
+
 
 class TestSourceConfig:
     def test_all_sources_have_valid_interval(self) -> None:
