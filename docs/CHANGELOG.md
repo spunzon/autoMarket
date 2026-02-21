@@ -6,6 +6,14 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-21
 
+### feat: Data Explorer — Hub page with overview cards (Step 7)
+
+- Hub page `/data` with HealthBar + 5 section cards (Price, Derivatives, Sentiment, Features, Health)
+- Each card shows source status, record counts, and links to detail page
+- HealthBar shows all data sources with status dots and freshness
+
+---
+
 ### feat: Data Explorer — Feature explorer with timeline, histogram, correlation (Step 6)
 
 - Feature explorer `/data/features` with dropdown selector for 68 features

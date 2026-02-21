@@ -361,3 +361,10 @@ All routes use Prisma `$queryRaw` with `::float8` casts. Numeric→float8, times
 - `src/components/data/FeatureDistribution.tsx` — histogram with buckets + stats (mean, median, std, min, max)
 - `src/components/data/CorrelationMatrix.tsx` — Pearson correlation heatmap for top 15 features, colored cells
 - `src/app/data/features/page.tsx` — feature selector dropdown, range tabs, all 3 visualizations
+
+### Step 7 — Hub page ✅
+**Date:** 2026-02-21
+
+- `src/components/data/HealthBar.tsx` — mini health bar with colored dots + time since last data
+- `src/components/data/DataSourceCard.tsx` — reusable card component with status indicator + stats
+- `src/app/data/page.tsx` — hub page with 5 cards (Price, Derivatives, Sentiment, Features, Health) + HealthBar
