@@ -16,6 +16,7 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 - **Docker:** New `data-worker` service in docker-compose.yml
 - **Tests:** 27 new tests (health_queries, gap_filler, data_health_api, data_worker) + updated test_worker.py
 - **All 212 tests pass**, ruff clean, all files under 300 lines
+- **VM deployed:** data-worker running on VM, `data_health` table created, first health check passed (3488 gaps auto-filled across 10 sources)
 
 ---
 
