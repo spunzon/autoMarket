@@ -300,4 +300,19 @@ Cards que agregan lo ya construido. Fácil una vez existen las subpáginas.
 
 ## Progress Log
 
-_(Actualizar aquí con cada paso completado)_
+### Step 1 — API endpoints (BFF) ✅
+**Date:** 2026-02-21
+
+Created 10 BFF route handlers + shared utility:
+- `src/lib/data-utils.ts` — `parseRange()` + `serializeRows()` utilities
+- `src/app/api/data/health/route.ts` — proxies ml-api, enriches with gap detection + quality metrics
+- `src/app/api/data/klines/route.ts` — OHLCV candles with interval (5m/1h) + range filtering + stats
+- `src/app/api/data/funding/route.ts` — funding rate history
+- `src/app/api/data/oi/route.ts` — open interest history
+- `src/app/api/data/trends/route.ts` — Google Trends search interest
+- `src/app/api/data/polymarket/route.ts` — list unique contracts with latest prices
+- `src/app/api/data/polymarket/[contractId]/route.ts` — contract time series
+- `src/app/api/data/features/route.ts` — feature vectors with JSONB data
+- `src/app/api/data/features/names/route.ts` — feature names from latest row
+
+All routes use Prisma `$queryRaw` with `::float8` casts. Numeric→float8, timestamps→ISO, BigInts→Number.

@@ -6,6 +6,16 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-21
 
+### feat: Data Explorer — BFF API endpoints (Step 1)
+
+- **10 BFF routes** created under `apps/web/src/app/api/data/` for all data sources
+- Endpoints: health, klines, funding, oi, trends, polymarket (list + detail), features (data + names)
+- Shared utility `data-utils.ts` with `parseRange()` (24h/7d/30d/90d/all) and `serializeRows()`
+- All routes use Prisma `$queryRaw` to query SQLAlchemy-owned tables directly
+- Health endpoint proxies to ml-api with fallback to direct `data_health` table query
+
+---
+
 ### feat: Robust Data Capture — Idempotent, Fault-Tolerant, Monitored
 
 - **Implemented:** Full robust-data-capture plan (Steps 1-9)
