@@ -16,38 +16,45 @@ export function CandlestickChart({ candles }: Props) {
 
     const container = containerRef.current;
 
+    // lightweight-charts does not resolve CSS variables — use literal hex values
+    const UP = "#22c55e";   // --chart-1
+    const DOWN = "#ef4444"; // --destructive
+    const GRID = "#27272a"; // --border
+    const TEXT = "#a1a1aa"; // --muted-foreground
+    const BG = "#111113";   // --card
+
     const chart = createChart(container, {
       layout: {
-        background: { color: "transparent" },
-        textColor: "var(--muted-foreground)",
+        background: { color: BG },
+        textColor: TEXT,
       },
       grid: {
-        vertLines: { color: "var(--border)" },
-        horzLines: { color: "var(--border)" },
+        vertLines: { color: GRID },
+        horzLines: { color: GRID },
       },
       rightPriceScale: {
-        borderColor: "var(--border)",
+        borderColor: GRID,
       },
       timeScale: {
-        borderColor: "var(--border)",
+        borderColor: GRID,
         timeVisible: true,
         secondsVisible: false,
       },
       crosshair: {
-        vertLine: { color: "var(--muted-foreground)" },
-        horzLine: { color: "var(--muted-foreground)" },
+        vertLine: { color: TEXT },
+        horzLine: { color: TEXT },
       },
       width: container.clientWidth,
       height: 300,
     });
 
     const series = chart.addSeries(CandlestickSeries, {
-      upColor: "var(--chart-1)",
-      downColor: "var(--destructive)",
-      borderUpColor: "var(--chart-1)",
-      borderDownColor: "var(--destructive)",
-      wickUpColor: "var(--chart-1)",
-      wickDownColor: "var(--destructive)",
+      upColor: UP,
+      downColor: DOWN,
+      borderUpColor: UP,
+      borderDownColor: DOWN,
+      wickUpColor: UP,
+      wickDownColor: DOWN,
     });
 
     series.setData(
