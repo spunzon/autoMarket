@@ -96,10 +96,25 @@ _SOURCE_QUERY_MAP: dict[str, tuple[type, dict[str, str]]] = {
 # ---------------------------------------------------------------------------
 
 
+def _align_to_grid(dt: datetime, interval_secs: int) -> datetime:
+    """Round *down* ``dt`` to the nearest interval boundary relative to midnight UTC."""
+    dt = dt.replace(microsecond=0)
+    midnight = dt.replace(hour=0, minute=0, second=0)
+    elapsed = int((dt - midnight).total_seconds())
+    aligned_elapsed = (elapsed // interval_secs) * interval_secs
+    return midnight + timedelta(seconds=aligned_elapsed)
+
+
 def _generate_expected_timestamps(
     since: datetime, until: datetime, interval: timedelta, market_hours_only: bool
 ) -> set[datetime]:
     """Generate the set of expected timestamps between since and until."""
+    # Align to the interval grid so generated timestamps match actual data
+    # timestamps (on the hour for 1h data, on 5-min marks for 5m data, etc.)
+    interval_secs = int(interval.total_seconds())
+    since = _align_to_grid(since, interval_secs)
+    until = _align_to_grid(until, interval_secs)
+
     expected: set[datetime] = set()
     current = since
     while current <= until:

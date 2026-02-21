@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 from src.data.db.health_queries import (
     SourceConfig,
+    _align_to_grid,
     _generate_expected_timestamps,
     detect_gaps,
 )
@@ -48,6 +49,50 @@ class TestGenerateExpectedTimestamps:
             since, until, timedelta(minutes=5), market_hours_only=False
         )
         assert len(result) == 12  # 0, 5, 10, ..., 55
+
+    def test_misaligned_since_aligns_to_grid(self) -> None:
+        """since with arbitrary minutes/seconds/microseconds must snap to grid."""
+        since = datetime(2026, 1, 1, 0, 23, 45, 123456, tzinfo=UTC)
+        until = datetime(2026, 1, 1, 3, 17, 0, tzinfo=UTC)
+        result = _generate_expected_timestamps(
+            since, until, timedelta(hours=1), market_hours_only=False
+        )
+        # Aligned: since→00:00, until→03:00 → 00:00,01:00,02:00,03:00 = 4
+        assert len(result) == 4
+        for ts in result:
+            assert ts.minute == 0
+            assert ts.second == 0
+            assert ts.microsecond == 0
+
+    def test_misaligned_5m_aligns_to_grid(self) -> None:
+        since = datetime(2026, 1, 1, 0, 3, 22, tzinfo=UTC)
+        until = datetime(2026, 1, 1, 0, 18, 59, tzinfo=UTC)
+        result = _generate_expected_timestamps(
+            since, until, timedelta(minutes=5), market_hours_only=False
+        )
+        # Aligned: since→00:00, until→00:15 → 00:00,00:05,00:10,00:15 = 4
+        assert len(result) == 4
+        for ts in result:
+            assert ts.minute % 5 == 0
+            assert ts.second == 0
+
+
+class TestAlignToGrid:
+    def test_hourly_alignment(self) -> None:
+        dt = datetime(2026, 1, 1, 15, 23, 45, 123456, tzinfo=UTC)
+        assert _align_to_grid(dt, 3600) == datetime(2026, 1, 1, 15, 0, 0, tzinfo=UTC)
+
+    def test_already_aligned(self) -> None:
+        dt = datetime(2026, 1, 1, 15, 0, 0, tzinfo=UTC)
+        assert _align_to_grid(dt, 3600) == dt
+
+    def test_8h_alignment(self) -> None:
+        dt = datetime(2026, 1, 1, 15, 30, 0, tzinfo=UTC)
+        assert _align_to_grid(dt, 28800) == datetime(2026, 1, 1, 8, 0, 0, tzinfo=UTC)
+
+    def test_daily_alignment(self) -> None:
+        dt = datetime(2026, 1, 1, 15, 30, 0, tzinfo=UTC)
+        assert _align_to_grid(dt, 86400) == datetime(2026, 1, 1, 0, 0, 0, tzinfo=UTC)
 
 
 class TestDetectGaps:

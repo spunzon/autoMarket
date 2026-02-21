@@ -6,6 +6,17 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-21
 
+### fix: gap_count always 500 due to misaligned expected timestamps
+
+- `detect_gaps` generated expected timestamps with arbitrary minutes/seconds/microseconds
+  from `datetime.now(UTC)`, which never matched on-the-hour DB timestamps.
+- Set difference reported all expected timestamps as "missing", capped at MAX_GAP_RESULTS=500.
+- Fix: added `_align_to_grid()` to snap since/until to the interval boundary (e.g., whole hour)
+  before generating expected timestamps.
+- Added tests for alignment with misaligned inputs and all interval sizes.
+
+---
+
 ### feat: Data Explorer — Hub page with overview cards (Step 7)
 
 - Hub page `/data` with HealthBar + 5 section cards (Price, Derivatives, Sentiment, Features, Health)
