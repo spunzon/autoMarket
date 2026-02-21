@@ -151,6 +151,62 @@ class TestDetectGaps:
         # All 4 expected hours (0,1,2,3) covered by misaligned data → no gaps
         assert result == []
 
+    def test_query_boundary_extended_for_non_grid_timestamps(self) -> None:
+        """Timestamps slightly after aligned_until must still be captured.
+
+        The Polymarket collector stores datetime.now(UTC) (e.g. 13:03:22),
+        which falls AFTER the aligned boundary (13:00:00).  The query
+        window must extend by one interval so these rows are included.
+        """
+        from unittest.mock import call, patch
+
+        source = SourceConfig(
+            "polymarket", timedelta(hours=1), fillable=False
+        )
+        # Simulate a health check at 13:45:30 with a 4-hour lookback
+        since = datetime(2026, 1, 5, 9, 45, 30, tzinfo=UTC)
+        until = datetime(2026, 1, 5, 13, 45, 30, tzinfo=UTC)
+
+        # aligned_since = 09:00, aligned_until = 13:00
+        # Expected slots: 09, 10, 11, 12, 13 (5 hours)
+        # The collector stored timestamps a few minutes past each hour
+        misaligned = {
+            datetime(2026, 1, 5, 9, 2, 11, tzinfo=UTC),
+            datetime(2026, 1, 5, 10, 3, 5, tzinfo=UTC),
+            datetime(2026, 1, 5, 11, 1, 44, tzinfo=UTC),
+            datetime(2026, 1, 5, 12, 4, 9, tzinfo=UTC),
+            datetime(2026, 1, 5, 13, 3, 22, tzinfo=UTC),  # after aligned_until
+        }
+
+        with patch(
+            "src.data.db.health_queries._query_existing_timestamps",
+            return_value=misaligned,
+        ) as mock_query:
+
+            class FakeSession:
+                pass
+
+            result = detect_gaps(
+                FakeSession(),  # type: ignore[arg-type]
+                source,
+                since,
+                until,
+            )
+
+        # The query upper bound must be aligned_until + 1 interval (14:00)
+        # so that 13:03:22 is included
+        expected_call = call(
+            mock_query.call_args[0][0],  # session
+            mock_query.call_args[0][1],  # model
+            mock_query.call_args[0][2],  # filters
+            datetime(2026, 1, 5, 9, 0, tzinfo=UTC),   # aligned_since
+            datetime(2026, 1, 5, 14, 0, tzinfo=UTC),  # aligned_until + 1h
+        )
+        assert mock_query.call_args == expected_call
+
+        # All 5 hours covered → no gaps
+        assert result == []
+
     def test_real_gaps_detected_with_misaligned_timestamps(self) -> None:
         """Verify genuine gaps are still detected after alignment."""
         from unittest.mock import patch

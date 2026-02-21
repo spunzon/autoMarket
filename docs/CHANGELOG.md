@@ -6,6 +6,19 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-21
 
+### fix: extend gap-detection query boundary for non-grid-aligned sources (polymarket)
+
+- **Root cause:** `detect_gaps` queried existing timestamps with `WHERE ts <= aligned_until`,
+  where `aligned_until` is snapped down to the grid (e.g., `13:00:00`). Sources like Polymarket
+  store `datetime.now(UTC)` timestamps (e.g., `13:03:22`) that fall AFTER this boundary,
+  so the SQL query excluded them entirely — producing false-positive gaps.
+- **Fix:** extend the query upper bound by one interval (`aligned_until + interval`) so
+  timestamps slightly past the grid boundary are captured, then snapped back via `_align_to_grid`.
+- Added test `test_query_boundary_extended_for_non_grid_timestamps` verifying both the
+  extended query window and correct gap detection for polymarket-style timestamps.
+
+---
+
 ### fix: align existing DB timestamps to grid + recent vs historical gap distinction
 
 - **open_interest/polymarket (500 gaps):** `_align_to_grid` was applied to expected timestamps

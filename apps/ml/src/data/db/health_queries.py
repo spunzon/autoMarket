@@ -173,8 +173,13 @@ def detect_gaps(
     if not expected:
         return []
 
+    # Extend the query window by one interval so timestamps that fall
+    # slightly after aligned_until still get captured and snapped back
+    # (e.g., Polymarket stores datetime.now(UTC) → 13:03:22 for the
+    # 13:00:00 slot, but a tight upper bound of 13:00:00 excludes it).
+    query_until = aligned_until + timedelta(seconds=interval_secs)
     existing = _query_existing_timestamps(
-        session, model, filters, aligned_since, aligned_until
+        session, model, filters, aligned_since, query_until
     )
     # Snap existing DB timestamps to the grid so non-aligned records
     # (e.g., 14:03:22 stored for a 1h source) match expected slots.
