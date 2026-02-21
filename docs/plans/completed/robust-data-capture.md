@@ -1,6 +1,6 @@
 # Plan: Robust Data Capture — Idempotent, Fault-Tolerant, Monitored
 
-**Status:** implemented
+**Status:** completed
 **Sprint:** maintenance
 **Created:** 2026-02-21
 
