@@ -6,6 +6,17 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-21
 
+### feat: visualize all captured data in the frontend
+
+- **Candlestick chart:** Replaced Recharts AreaChart in PriceExplorer with TradingView `lightweight-charts` v5 candlestick (zoom, crosshair, responsive). Added BTC/ETH toggle.
+- **ETH OHLCV:** Updated `/api/data/klines` to accept `symbol` query param (BTCUSDT/ETHUSDT, allowlisted). Updated `useDataKlines` hook to pass symbol in SWR key.
+- **Liquidations BFF:** New `/api/data/liquidations` route — hourly aggregation of `raw_liquidations` (buy/sell notional + count). New `useLiquidations` hook.
+- **Liquidations chart:** Stacked bar chart (Recharts ComposedChart) on Derivatives page showing shorts vs longs liquidated.
+- **Macro BFF:** New `/api/data/macro` route — ES=F, GC=F, DX-Y.NYB, BTCUSDT normalized to % return from range start.
+- **Macro chart:** LineChart with 4 series on new `/data/macro` page.
+- **New page:** `/data/macro` with MacroChart component.
+- **Navigation:** Added "Macro" link to Sidebar between Derivatives and Sentiment. Added Macro card to Data hub.
+
 ### fix: tighten market_hours_only window to match NYSE regular hours
 
 - **Problem:** `_generate_expected_timestamps()` used hours 14:00-22:59 UTC for

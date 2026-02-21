@@ -3,7 +3,7 @@
 import { HealthBar } from "@/components/data/HealthBar";
 import { DataSourceCard } from "@/components/data/DataSourceCard";
 import { useDataHealth } from "@/hooks/use-data-health";
-import { CandlestickChart, GitBranch, Brain, Activity, TrendingUp } from "lucide-react";
+import { CandlestickChart, GitBranch, Brain, Activity, TrendingUp, BarChart2 } from "lucide-react";
 
 function getSourceStatus(
   sources: { source: string; status: string }[] | undefined,
@@ -40,6 +40,16 @@ export default function DataHubPage() {
       icon: GitBranch,
       stats: sources
         ? `${sources.find((s) => s.source === "funding")?.total_records?.toLocaleString() ?? "—"} funding / ${sources.find((s) => s.source === "open_interest")?.total_records?.toLocaleString() ?? "—"} OI`
+        : undefined,
+    },
+    {
+      title: "Macro",
+      description: "S&P 500, Gold, US Dollar Index vs BTC",
+      href: "/data/macro",
+      status: getSourceStatus(sources, "macro_klines"),
+      icon: BarChart2,
+      stats: sources
+        ? `${sources.find((s) => s.source === "macro_klines")?.total_records?.toLocaleString() ?? "—"} records`
         : undefined,
     },
     {

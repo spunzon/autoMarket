@@ -34,3 +34,20 @@ export function useOpenInterest(range: string) {
     refreshInterval: 60_000,
   });
 }
+
+export interface LiquidationRow {
+  timestamp: string;
+  buy_notional: number;
+  sell_notional: number;
+  count: number;
+}
+
+interface LiquidationsResponse {
+  liquidations: LiquidationRow[];
+}
+
+export function useLiquidations(range = "30d") {
+  return useSWR<LiquidationsResponse>(`/api/data/liquidations?range=${range}`, fetcher, {
+    refreshInterval: 60_000,
+  });
+}

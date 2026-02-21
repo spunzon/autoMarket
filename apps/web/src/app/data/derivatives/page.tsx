@@ -1,5 +1,6 @@
 import { FundingChart } from "@/components/data/FundingChart";
 import { OIChart } from "@/components/data/OIChart";
+import { LiquidationsChart } from "@/components/data/LiquidationsChart";
 
 export default function DataDerivativesPage() {
   return (
@@ -7,6 +8,7 @@ export default function DataDerivativesPage() {
       <h1 className="text-2xl font-bold">Derivatives</h1>
       <FundingChart />
       <OIChart />
+      <LiquidationsChart />
     </div>
   );
 }

@@ -18,6 +18,7 @@ const dataChildren = [
   { href: "/data", label: "Overview" },
   { href: "/data/price", label: "Price" },
   { href: "/data/derivatives", label: "Derivatives" },
+  { href: "/data/macro", label: "Macro" },
   { href: "/data/sentiment", label: "Sentiment" },
   { href: "/data/features", label: "Features" },
   { href: "/data/health", label: "Health" },
