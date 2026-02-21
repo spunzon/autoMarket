@@ -6,6 +6,14 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-21
 
+### feat: Data Explorer — Price explorer with OHLCV charts (Step 3)
+
+- Price page `/data/price` with interval selector (5m/1h) and range selector (24h-all)
+- AreaChart for close price with gradient, VolumeChart with green/red bars
+- Stats panel with live Binance price, range high/low, total candles
+
+---
+
 ### feat: Data Explorer — Health dashboard + Sidebar navigation (Step 2)
 
 - Health page `/data/health` with source status table, gap detection, data quality panel

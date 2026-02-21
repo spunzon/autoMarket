@@ -327,3 +327,12 @@ All routes use Prisma `$queryRaw` with `::float8` casts. Numeric→float8, times
 - `src/app/data/health/page.tsx` — health page composing all 3 components
 - `Sidebar.tsx` updated — collapsible "Data Explorer" group with 6 sub-pages
 - `Header.tsx` updated — mobile nav includes all data pages
+
+### Step 3 — Price explorer ✅
+**Date:** 2026-02-21
+
+- `src/hooks/use-data-klines.ts` — SWR hook with interval + range params, 60s refresh
+- `src/components/data/PriceExplorer.tsx` — interval tabs (5m/1h), range selector (24h/7d/30d/90d/all), AreaChart with gradient
+- `src/components/data/VolumeChart.tsx` — volume bars with green/red coloring by candle direction
+- `src/components/data/PriceStats.tsx` — current price (live Binance), range high/low, total candles, capture dates
+- `src/app/data/price/page.tsx` — price page with 3-column layout (chart + volume left, stats right)
