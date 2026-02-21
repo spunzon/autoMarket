@@ -73,6 +73,14 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - Nota: Señal puede existir pero se pierde con 68 features totales. Pendiente re-evaluar con feature selection.
   - Estado: ❌ Refutada (en configuración actual con 68 features)
 
+- [ ] **H-011: Autocorrelación de retornos horarios (secuencia)**
+  - Idea: Los últimos N retornos horarios de BTC contienen señal para predecir dirección de la hora siguiente. Input puro: `[r_{t-N}, ..., r_{t-1}]` → P(subida)
+  - Justificación: LightGBM tabular no preserva orden temporal. LSTM sí puede capturar patrones secuenciales (momentum, reversión) invisibles para modelos tabulares.
+  - Setup: 3 modelos (LogReg baseline, LightGBM, LSTM) × 5 ventanas (N=6,12,24,48,72h), walk-forward validation
+  - Plan detallado: `docs/plans/active/h011-sequence-returns-predictor.md`
+  - Prioridad: **Alta** — hipótesis limpia, testable, sin dependencias externas
+  - Estado: ⏳
+
 ## Refutadas
 
 - [x] **H-000: Indicadores técnicos estándar predicen BTC 1h** → ❌ EXP-001
