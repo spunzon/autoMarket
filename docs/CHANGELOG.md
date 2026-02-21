@@ -6,6 +6,14 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-21
 
+### feat: Data Explorer — Feature explorer with timeline, histogram, correlation (Step 6)
+
+- Feature explorer `/data/features` with dropdown selector for 68 features
+- Timeline chart, distribution histogram with stats, Pearson correlation matrix
+- Client-side computation for histogram buckets and pairwise correlations
+
+---
+
 ### feat: Data Explorer — Sentiment page with Trends + Polymarket (Step 5)
 
 - Sentiment page `/data/sentiment` with Google Trends chart + Polymarket contract explorer

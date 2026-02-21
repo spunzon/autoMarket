@@ -352,3 +352,12 @@ All routes use Prisma `$queryRaw` with `::float8` casts. Numeric→float8, times
 - `src/components/data/TrendsChart.tsx` — AreaChart with gradient, 0-100 scale, range selector, explanatory text
 - `src/components/data/PolymarketExplorer.tsx` — contract cards + LineChart for YES/NO prices, spread stats
 - `src/app/data/sentiment/page.tsx` — stacked layout with TrendsChart + PolymarketExplorer
+
+### Step 6 — Features explorer ✅
+**Date:** 2026-02-21
+
+- `src/hooks/use-data-features.ts` — SWR hooks for feature data + feature names
+- `src/components/data/FeatureTimeline.tsx` — LineChart of selected feature over time
+- `src/components/data/FeatureDistribution.tsx` — histogram with buckets + stats (mean, median, std, min, max)
+- `src/components/data/CorrelationMatrix.tsx` — Pearson correlation heatmap for top 15 features, colored cells
+- `src/app/data/features/page.tsx` — feature selector dropdown, range tabs, all 3 visualizations
