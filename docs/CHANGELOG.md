@@ -6,6 +6,15 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-21
 
+### feat: Data Explorer — Health dashboard + Sidebar navigation (Step 2)
+
+- Health page `/data/health` with source status table, gap detection, data quality panel
+- SWR hook `use-data-health.ts` with 60s auto-refresh
+- Sidebar updated with collapsible "Data Explorer" group (6 sub-pages)
+- Header mobile nav updated to include all data pages
+
+---
+
 ### feat: Data Explorer — BFF API endpoints (Step 1)
 
 - **10 BFF routes** created under `apps/web/src/app/api/data/` for all data sources

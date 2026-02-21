@@ -316,3 +316,14 @@ Created 10 BFF route handlers + shared utility:
 - `src/app/api/data/features/names/route.ts` — feature names from latest row
 
 All routes use Prisma `$queryRaw` with `::float8` casts. Numeric→float8, timestamps→ISO, BigInts→Number.
+
+### Step 2 — Health dashboard ✅
+**Date:** 2026-02-21
+
+- `src/hooks/use-data-health.ts` — SWR hook with 60s auto-refresh
+- `src/components/data/HealthTable.tsx` — source status table with dots (green/yellow/red), last data, records, gaps
+- `src/components/data/GapTable.tsx` — klines 1h gap detection table with "View" links
+- `src/components/data/QualityPanel.tsx` — null %, outlier count/rate for klines 1h
+- `src/app/data/health/page.tsx` — health page composing all 3 components
+- `Sidebar.tsx` updated — collapsible "Data Explorer" group with 6 sub-pages
+- `Header.tsx` updated — mobile nav includes all data pages

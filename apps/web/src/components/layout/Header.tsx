@@ -6,13 +6,17 @@ import { cn } from "@/lib/utils";
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, TrendingUp, Brain, Settings } from "lucide-react";
+import { LayoutDashboard, Brain, Database } from "lucide-react";
 
 const mobileNavItems = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard, enabled: true },
-  { href: "/predictions", label: "Predictions", icon: TrendingUp, enabled: false },
-  { href: "/models", label: "Models", icon: Brain, enabled: false },
-  { href: "/settings", label: "Settings", icon: Settings, enabled: false },
+  { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/data", label: "Data Explorer", icon: Database },
+  { href: "/data/price", label: "  Price", icon: null },
+  { href: "/data/derivatives", label: "  Derivatives", icon: null },
+  { href: "/data/sentiment", label: "  Sentiment", icon: null },
+  { href: "/data/features", label: "  Features", icon: null },
+  { href: "/data/health", label: "  Health", icon: null },
+  { href: "/models", label: "Models", icon: Brain },
 ];
 
 export function Header() {
@@ -69,17 +73,6 @@ export function Header() {
             {mobileNavItems.map((item) => {
               const Icon = item.icon;
               const isActive = pathname === item.href;
-              if (!item.enabled) {
-                return (
-                  <div
-                    key={item.href}
-                    className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted-foreground/50 cursor-not-allowed"
-                  >
-                    <Icon className="h-4 w-4" />
-                    <span>{item.label}</span>
-                  </div>
-                );
-              }
               return (
                 <Link
                   key={item.href}
@@ -92,7 +85,7 @@ export function Header() {
                       : "text-sidebar-foreground hover:bg-accent hover:text-accent-foreground"
                   )}
                 >
-                  <Icon className="h-4 w-4" />
+                  {Icon ? <Icon className="h-4 w-4" /> : <span className="w-4" />}
                   <span>{item.label}</span>
                 </Link>
               );
