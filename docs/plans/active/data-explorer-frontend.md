@@ -1,0 +1,303 @@
+# Plan: Data Explorer Frontend
+
+**Status:** active  
+**Sprint:** UX / Observability  
+**Created:** 2026-02-21
+
+## Goal
+
+Construir una sección `/data` en el frontend que permita navegar, explorar y monitorear todos los datos capturados por el sistema. Cada fuente de datos tiene su propia vista adaptada a su naturaleza. El usuario puede ver el estado de salud del sistema de un vistazo.
+
+---
+
+## Contexto
+
+### Stack existente
+- **Next.js 16.1** + React 19, App Router
+- **Tailwind v4** — CSS-first via `@theme` en `globals.css`. Sin `tailwind.config.ts`
+- **Recharts 2.15+** (NO v3) para gráficas
+- **SWR** para fetching de datos en cliente
+- **DB:** SQLAlchemy → ML tables (raw_klines, raw_funding, raw_open_interest, raw_google_trends, raw_polymarket, features)
+
+### Estructura actual
+```
+apps/web/src/
+├── app/
+│   ├── page.tsx           # Dashboard (BtcPriceCard + PriceChart + SystemStatus)
+│   ├── models/page.tsx    # Modelos
+│   └── api/               # BFF endpoints
+├── components/
+│   ├── dashboard/         # BtcPriceCard, PriceChart, SystemStatus
+│   ├── layout/            # Header, Sidebar
+│   └── models/            # CalibrationPlot, ModelPerformance, PredictionCard
+```
+
+### Datos disponibles en BD
+| Tabla | Tipo | Frecuencia | ~Filas |
+|-------|------|-----------|--------|
+| raw_klines (1h) | OHLCV | Horaria | 2,197 |
+| raw_klines (5m) | OHLCV | 5 min | 26,363 |
+| raw_funding | Funding rate | 8h | 272 |
+| raw_open_interest | OI futures | 5 min | 904 |
+| raw_google_trends | Búsquedas | Diaria | 182 |
+| raw_polymarket | Precios contrato | 5 min | 4,512 |
+| features | Features ML | Horaria | 2,206 |
+
+---
+
+## Estructura de páginas a crear
+
+```
+/data                          → Hub: cards de cada sección + health summary
+/data/price                    → Explorador OHLCV (precio BTC)
+/data/derivatives              → Funding rate + Open Interest
+/data/sentiment                → Google Trends + Polymarket
+/data/features                 → Feature explorer
+/data/health                   → Health & Quality dashboard
+```
+
+---
+
+## Página por página
+
+### `/data` — Hub central
+
+**Layout:** Grid de 5 cards + mini health bar en la parte superior.
+
+Cada card muestra:
+- Nombre de la sección
+- Último dato capturado (hace X min/h)
+- Indicador visual de estado (verde/amarillo/rojo)
+- Enlace a la vista detallada
+
+Health bar superior:
+```
+● klines 5m (6 min) ● klines 1h (49 min) ● funding (1.8h) ● OI (2 min) ● polymarket (2 min) ● trends (9.8h)
+```
+
+---
+
+### `/data/price` — Explorador OHLCV
+
+**Propósito:** Navegar el histórico de precios BTC con candlesticks o línea.
+
+**Componentes:**
+- **Selector de intervalo:** tabs `5m` / `1h`
+- **Selector de rango:** últimas 24h / 7d / 30d / 90d / todo
+- **Gráfica principal:** candlestick o área (Recharts `ComposedChart`)
+  - OHLC con color verde/rojo por dirección
+  - Volumen en subplot inferior (barras)
+- **Stats panel** (derecha o debajo):
+  - Precio actual, cambio 24h, high/low 24h
+  - Total velas en BD, primera/última captura
+- **Tabla paginada** opcional: últimas N velas en formato tabular
+
+**API endpoint:** `GET /api/data/klines?interval=1h&range=7d`  
+Respuesta: `{ candles: [{timestamp, open, high, low, close, volume}], stats: {...} }`
+
+---
+
+### `/data/derivatives` — Funding Rate + Open Interest
+
+**Propósito:** Ver evolución del mercado de futuros.
+
+**Layout:** dos gráficas apiladas.
+
+**Gráfica 1 — Funding Rate:**
+- `LineChart` con línea de color dinámica (verde si positivo, rojo si negativo)
+- Línea horizontal en 0 como referencia
+- Tooltip con valor exacto + fecha
+- Indicador: "Actualmente {valor}% — indica {estado}" (positivo = mercado largo/apalancado, negativo = corto)
+- Rango selector: 7d / 30d / todo
+
+**Gráfica 2 — Open Interest:**
+- `AreaChart` con gradiente
+- OI en USD o en BTC (toggle)
+- Superpuesto al precio de BTC (eje dual, `ComposedChart`)
+
+**API endpoints:**
+- `GET /api/data/funding?range=30d`
+- `GET /api/data/oi?range=7d`
+
+---
+
+### `/data/sentiment` — Google Trends + Polymarket
+
+**Propósito:** Visualizar datos de sentimiento y predicción del mercado.
+
+**Layout:** dos secciones.
+
+**Sección 1 — Google Trends:**
+- `AreaChart` del interés de búsqueda "Bitcoin" en el tiempo
+- Normalizado 0-100
+- Granularidad: diaria
+- Texto explicativo: "Interés relativo de búsqueda en Google. 100 = pico histórico en el período."
+
+**Sección 2 — Polymarket:**
+- Lista de contratos disponibles (cards con nombre del contrato)
+- Al seleccionar un contrato: `LineChart` de precio YES/NO en el tiempo
+- Stats: precio actual YES, volumen 24h, spread
+- Badge de estado: ¿activo? ¿vence cuándo?
+
+**API endpoints:**
+- `GET /api/data/trends?range=90d`
+- `GET /api/data/polymarket/contracts` → lista de contratos únicos
+- `GET /api/data/polymarket/[contractId]?range=7d` → serie temporal
+
+---
+
+### `/data/features` — Feature Explorer
+
+**Propósito:** Inspeccionar las features que usa el modelo de ML.
+
+**Layout:** tres visualizaciones.
+
+**Viz 1 — Evolución temporal de features:**
+- Selector de feature (dropdown con los 68 nombres)
+- `LineChart` de la feature seleccionada en el tiempo
+- Útil para detectar valores anómalos o cambios de régimen
+
+**Viz 2 — Distribución:**
+- Histograma de la feature seleccionada (`BarChart` con buckets)
+- Media, mediana, std, min, max en panel lateral
+
+**Viz 3 — Matriz de correlación (simplificada):**
+- Top 15 features por importancia (de EXP-003)
+- Grid de colores (heatmap simulado con celdas coloreadas)
+- Correlación de Pearson entre features
+- Útil para detectar features redundantes
+
+**API endpoints:**
+- `GET /api/data/features?range=30d` → últimas N filas con feature_data JSON
+- `GET /api/data/features/names` → lista de feature names disponibles
+
+---
+
+### `/data/health` — Health & Quality Dashboard
+
+**Propósito:** Ver de un vistazo si el sistema de captura funciona correctamente.
+
+**Layout:** panel principal + tabla de gaps.
+
+**Panel de estado por fuente:**
+```
+┌─────────────────────────────────────────────────────┐
+│ Fuente         │ Estado │ Último dato  │ Filas  │ Gaps│
+├─────────────────────────────────────────────────────┤
+│ klines 1h      │  ✅    │ hace 23 min  │ 2,197  │  0  │
+│ klines 5m      │  ✅    │ hace 6 min   │ 26,363 │  0  │
+│ funding rate   │  ✅    │ hace 1.8h    │  272   │  0  │
+│ open interest  │  ✅    │ hace 2 min   │  904   │  0  │
+│ polymarket     │  ✅    │ hace 2 min   │ 4,512  │  0  │
+│ google trends  │  ⚠️    │ hace 9.8h   │  182   │  0  │
+│ features       │  ✅    │ hace 2 min   │ 2,206  │  0  │
+└─────────────────────────────────────────────────────┘
+```
+
+**Lógica de estado:**
+- ✅ Verde: último dato dentro del umbral esperado
+- ⚠️ Amarillo: degradado pero no crítico
+- ❌ Rojo: sin datos en mucho tiempo o gaps detectados
+
+**Umbrales por fuente:**
+| Fuente | ⚠️ (h) | ❌ (h) |
+|--------|--------|--------|
+| klines 5m | 0.5 | 2 |
+| klines 1h | 2 | 4 |
+| funding | 10 | 16 |
+| open interest | 1 | 4 |
+| polymarket | 1 | 4 |
+| google trends | 26 | 72 |
+| features | 2 | 6 |
+
+**Sección de gaps:**
+- Tabla de huecos detectados en klines 1h (si los hay)
+- Fecha inicio / fecha fin / duración del gap
+- Botón "Ver en gráfica" que lleva a `/data/price` en ese rango
+
+**Calidad de datos:**
+- % de filas con valores null por columna (klines)
+- Distribución de retornos: detectar outliers (>±10% en 1h)
+- Últimas 24h de anomalías detectadas
+
+**API endpoint:**
+- `GET /api/data/health` → objeto con estado de todas las fuentes + gaps
+
+---
+
+## Cambios de navegación
+
+Añadir "Data Explorer" al `Sidebar.tsx` existente:
+
+```
+🏠 Dashboard
+📊 Data Explorer    ← nuevo
+  ├── Precio
+  ├── Derivados
+  ├── Sentimiento
+  ├── Features
+  └── Health
+🤖 Modelos
+```
+
+---
+
+## Implementación — Orden de desarrollo
+
+**Paso 1 — API endpoints (BFF)**
+Crear en `apps/web/src/app/api/data/`:
+- `health/route.ts` — consulta a PostgreSQL vía fetch al ml-api o directo
+- `klines/route.ts`
+- `funding/route.ts`
+- `oi/route.ts`
+- `trends/route.ts`
+- `polymarket/route.ts` + `polymarket/[contractId]/route.ts`
+- `features/route.ts` + `features/names/route.ts`
+
+Nota: Los endpoints de web hacen proxy al ml-api (FastAPI) o consultan PostgreSQL directamente via `DATABASE_URL`. Usar el patrón existente en `apps/web/src/app/api/`.
+
+**Paso 2 — Health dashboard** (`/data/health`)
+Primera vista a construir. Simple, sin gráficas complejas. Valida que los endpoints funcionan.
+
+**Paso 3 — Price explorer** (`/data/price`)
+Segunda prioridad — más útil para diagnóstico diario.
+
+**Paso 4 — Derivatives** (`/data/derivatives`)
+
+**Paso 5 — Sentiment** (`/data/sentiment`)
+
+**Paso 6 — Features** (`/data/features`)
+Más compleja (correlación matrix). Dejar para el final.
+
+**Paso 7 — Hub** (`/data`)
+Cards que agregan lo ya construido. Fácil una vez existen las subpáginas.
+
+---
+
+## Convenciones a respetar
+
+- **Sin markdown tables** en componentes React — usar `<table>` nativo o divs con grid
+- **Tailwind v4** — usar clases CSS directamente, sin config JS
+- **Recharts 2.15+** — no importar de v3
+- **SWR** para todos los fetches en cliente con auto-refresh cada 60s
+- **No file >300 lines** — dividir componentes grandes
+- **Skeleton loaders** en todos los componentes que fetchean datos
+- **Error states** explícitos cuando la API falla
+- Actualizar `Sidebar.tsx` para incluir las nuevas rutas
+
+---
+
+## Criterios de éxito
+
+- [ ] `/data/health` muestra estado en tiempo real de las 7 fuentes
+- [ ] `/data/price` permite explorar velas 5m y 1h con zoom temporal
+- [ ] `/data/derivatives` muestra funding rate + OI con contexto interpretativo
+- [ ] `/data/sentiment` navega contratos de Polymarket y Google Trends
+- [ ] `/data/features` permite inspeccionar cualquier feature individualmente
+- [ ] `/data` hub con overview de todo y alertas visibles
+- [ ] Auto-refresh cada 60s en todas las vistas
+- [ ] Skeleton loaders y error states en todos los componentes
+
+## Progress Log
+
+_(Actualizar aquí con cada paso completado)_
