@@ -1,6 +1,6 @@
 # Plan: Data Explorer Frontend
 
-**Status:** active  
+**Status:** completed  
 **Sprint:** UX / Observability  
 **Created:** 2026-02-21
 
@@ -289,14 +289,14 @@ Cards que agregan lo ya construido. Fácil una vez existen las subpáginas.
 
 ## Criterios de éxito
 
-- [ ] `/data/health` muestra estado en tiempo real de las 7 fuentes
-- [ ] `/data/price` permite explorar velas 5m y 1h con zoom temporal
-- [ ] `/data/derivatives` muestra funding rate + OI con contexto interpretativo
-- [ ] `/data/sentiment` navega contratos de Polymarket y Google Trends
-- [ ] `/data/features` permite inspeccionar cualquier feature individualmente
-- [ ] `/data` hub con overview de todo y alertas visibles
-- [ ] Auto-refresh cada 60s en todas las vistas
-- [ ] Skeleton loaders y error states en todos los componentes
+- [x] `/data/health` muestra estado en tiempo real de las 7 fuentes
+- [x] `/data/price` permite explorar velas 5m y 1h con zoom temporal
+- [x] `/data/derivatives` muestra funding rate + OI con contexto interpretativo
+- [x] `/data/sentiment` navega contratos de Polymarket y Google Trends
+- [x] `/data/features` permite inspeccionar cualquier feature individualmente
+- [x] `/data` hub con overview de todo y alertas visibles
+- [x] Auto-refresh cada 60s en todas las vistas
+- [x] Skeleton loaders y error states en todos los componentes
 
 ## Progress Log
 
@@ -368,3 +368,12 @@ All routes use Prisma `$queryRaw` with `::float8` casts. Numeric→float8, times
 - `src/components/data/HealthBar.tsx` — mini health bar with colored dots + time since last data
 - `src/components/data/DataSourceCard.tsx` — reusable card component with status indicator + stats
 - `src/app/data/page.tsx` — hub page with 5 cards (Price, Derivatives, Sentiment, Features, Health) + HealthBar
+
+### Validation ✅
+**Date:** 2026-02-21
+
+- TypeScript: clean (tsc --noEmit)
+- Prettier: clean (all files formatted)
+- Tests: 1/1 passed (smoke test)
+- All 35 new files under 300 lines (max: 207 lines)
+- All criteria de éxito marked as complete
