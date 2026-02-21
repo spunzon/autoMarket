@@ -57,11 +57,18 @@ export function FundingChart() {
           <h3 className="text-sm font-medium text-muted-foreground">Funding Rate</h3>
           <p className="mt-1 text-xs text-muted-foreground">
             Currently{" "}
-            <span className={cn("font-mono font-medium", isPositive ? "text-primary" : "text-destructive")}>
+            <span
+              className={cn(
+                "font-mono font-medium",
+                isPositive ? "text-primary" : "text-destructive"
+              )}
+            >
               {latestPct}%
             </span>
             {" — "}
-            {isPositive ? "longs paying shorts (bullish positioning)" : "shorts paying longs (bearish positioning)"}
+            {isPositive
+              ? "longs paying shorts (bullish positioning)"
+              : "shorts paying longs (bearish positioning)"}
           </p>
         </div>
         <div className="flex gap-1 rounded-lg bg-muted p-1">

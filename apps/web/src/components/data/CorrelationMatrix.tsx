@@ -49,9 +49,7 @@ export function CorrelationMatrix({ features, names }: Props) {
     if (n === 0 || features.length < 3) return { selectedNames: sel, matrix: [] as number[][] };
 
     // Extract column vectors
-    const cols: number[][] = sel.map((name) =>
-      features.map((f) => f.feature_data[name] ?? 0)
-    );
+    const cols: number[][] = sel.map((name) => features.map((f) => f.feature_data[name] ?? 0));
 
     // Compute pairwise correlations
     const mat: number[][] = Array.from({ length: n }, () => Array(n).fill(0) as number[]);

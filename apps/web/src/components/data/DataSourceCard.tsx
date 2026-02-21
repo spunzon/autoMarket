@@ -40,9 +40,7 @@ export function DataSourceCard({ title, description, href, status, icon: Icon, s
           )}
         />
       </div>
-      {stats && (
-        <p className="mt-3 text-xs text-muted-foreground font-mono">{stats}</p>
-      )}
+      {stats && <p className="mt-3 text-xs text-muted-foreground font-mono">{stats}</p>}
     </Link>
   );
 }

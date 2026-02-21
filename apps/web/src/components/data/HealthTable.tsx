@@ -107,8 +107,7 @@ export function HealthTable() {
           <span>Feature rows: {data.feature_count.toLocaleString()}</span>
           {data.latest_feature_at && (
             <span>
-              Latest:{" "}
-              {formatDistanceToNow(new Date(data.latest_feature_at), { addSuffix: true })}
+              Latest: {formatDistanceToNow(new Date(data.latest_feature_at), { addSuffix: true })}
             </span>
           )}
         </div>

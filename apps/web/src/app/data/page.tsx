@@ -68,9 +68,7 @@ export default function DataHubPage() {
       href: "/data/health",
       status: data?.overall_status ?? "unknown",
       icon: Activity,
-      stats: data
-        ? `Overall: ${data.overall_status}`
-        : undefined,
+      stats: data ? `Overall: ${data.overall_status}` : undefined,
     },
   ];
 

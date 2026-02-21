@@ -12,9 +12,7 @@ export async function GET() {
     if (!res.ok) throw new Error(`ml-api returned ${res.status}`);
     const health = await res.json();
 
-    const gaps = await prisma.$queryRaw<
-      { gap_start: Date; gap_end: Date; gap_hours: number }[]
-    >`
+    const gaps = await prisma.$queryRaw<{ gap_start: Date; gap_end: Date; gap_hours: number }[]>`
       WITH ordered AS (
         SELECT timestamp, LEAD(timestamp) OVER (ORDER BY timestamp) as next_ts
         FROM raw_klines

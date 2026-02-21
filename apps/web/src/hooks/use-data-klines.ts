@@ -23,9 +23,7 @@ export interface KlineResponse {
 const fetcher = (url: string) => fetch(url).then((r) => r.json());
 
 export function useDataKlines(interval: string, range: string) {
-  return useSWR<KlineResponse>(
-    `/api/data/klines?interval=${interval}&range=${range}`,
-    fetcher,
-    { refreshInterval: 60_000 }
-  );
+  return useSWR<KlineResponse>(`/api/data/klines?interval=${interval}&range=${range}`, fetcher, {
+    refreshInterval: 60_000,
+  });
 }

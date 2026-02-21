@@ -41,9 +41,7 @@ export function HealthBar() {
               (s.status === "unhealthy" || s.status === "missing") && "bg-destructive"
             )}
           />
-          <span className="text-muted-foreground">
-            {SOURCE_LABELS[s.source] || s.source}
-          </span>
+          <span className="text-muted-foreground">{SOURCE_LABELS[s.source] || s.source}</span>
           {s.last_success_at && (
             <span className="text-muted-foreground/50">
               ({formatDistanceToNow(new Date(s.last_success_at))})

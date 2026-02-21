@@ -67,9 +67,7 @@ export function PriceStats({
           {stats.last_capture && (
             <div>
               <p className="text-xs text-muted-foreground">Last Capture</p>
-              <p className="text-xs font-mono">
-                {new Date(stats.last_capture).toLocaleString()}
-              </p>
+              <p className="text-xs font-mono">{new Date(stats.last_capture).toLocaleString()}</p>
             </div>
           )}
         </>
