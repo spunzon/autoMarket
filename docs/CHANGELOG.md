@@ -6,6 +6,14 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-21
 
+### feat: Data Explorer — Derivatives page with Funding + OI charts (Step 4)
+
+- Derivatives page `/data/derivatives` with funding rate + open interest charts
+- FundingChart with reference line at 0, dynamic color, interpretive text
+- OIChart with AreaChart gradient, USD/BTC toggle
+
+---
+
 ### feat: Data Explorer — Price explorer with OHLCV charts (Step 3)
 
 - Price page `/data/price` with interval selector (5m/1h) and range selector (24h-all)

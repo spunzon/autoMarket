@@ -336,3 +336,11 @@ All routes use Prisma `$queryRaw` with `::float8` casts. Numeric→float8, times
 - `src/components/data/VolumeChart.tsx` — volume bars with green/red coloring by candle direction
 - `src/components/data/PriceStats.tsx` — current price (live Binance), range high/low, total candles, capture dates
 - `src/app/data/price/page.tsx` — price page with 3-column layout (chart + volume left, stats right)
+
+### Step 4 — Derivatives ✅
+**Date:** 2026-02-21
+
+- `src/hooks/use-data-derivatives.ts` — SWR hooks for funding rates + open interest
+- `src/components/data/FundingChart.tsx` — LineChart with ReferenceLine at 0, dynamic color, interpretive text
+- `src/components/data/OIChart.tsx` — AreaChart with gradient, USD/BTC toggle, range selector
+- `src/app/data/derivatives/page.tsx` — stacked layout with both charts
