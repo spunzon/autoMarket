@@ -6,6 +6,18 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-21
 
+### fix: tighten market_hours_only window to match NYSE regular hours
+
+- **Problem:** `_generate_expected_timestamps()` used hours 14:00-22:59 UTC for
+  `market_hours_only` sources (macro_es, macro_gc, macro_dxy), but NYSE regular
+  trading hours are 14:30-21:00 UTC. Grid-aligned 1h candles only exist for
+  hours 14-20. Hours 21 and 22 produced false-positive gaps (~2/day × 22 trading days).
+- **Fix:** changed exclusion condition from `hour >= 23` to `hour >= 21`, reducing
+  expected hours from 9 to 7 per trading day (14, 15, 16, 17, 18, 19, 20).
+- Updated test assertions to match the corrected 7-hour window.
+
+---
+
 ### fix: extend gap-detection query boundary for non-grid-aligned sources (polymarket)
 
 - **Root cause:** `detect_gaps` queried existing timestamps with `WHERE ts <= aligned_until`,

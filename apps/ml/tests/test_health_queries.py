@@ -37,10 +37,10 @@ class TestGenerateExpectedTimestamps:
         result = _generate_expected_timestamps(
             since, until, timedelta(hours=1), market_hours_only=True
         )
-        # CME hours: 14:00-22:00 UTC (hours 14,15,...,22 = 9 hours)
-        assert len(result) == 9
+        # NYSE hours: 14:30-21:00 UTC → grid-aligned hours 14-20 = 7 hours
+        assert len(result) == 7
         for ts in result:
-            assert 14 <= ts.hour < 23
+            assert 14 <= ts.hour < 21
 
     def test_five_minute_interval(self) -> None:
         since = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)

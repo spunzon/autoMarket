@@ -119,7 +119,7 @@ def _generate_expected_timestamps(
     current = since
     while current <= until:
         is_excluded = market_hours_only and (
-            current.weekday() >= 5 or current.hour < 14 or current.hour >= 23
+            current.weekday() >= 5 or current.hour < 14 or current.hour >= 21
         )
         if not is_excluded:
             expected.add(current)
