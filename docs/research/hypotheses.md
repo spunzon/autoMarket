@@ -115,7 +115,7 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Resultado EXP-009:** Best AUC 0.509 (Config A + LightGBM, 48 folds) — por debajo del baseline 0.513. Config B (regime3 solas): AUC 0.490-0.493 (peor que azar). El HMM identifica estados cualitativamente correctos (bearish 7.1%, sideways 49.7%, bullish 43.3%) pero no predice la hora siguiente.
   - **Estado:** ❌ Refutada
 
-- [ ] **H-013: Exponente de Hurst como medida de memoria del mercado**
+- [x] **H-013: Exponente de Hurst como medida de memoria del mercado** → ❌ EXP-010
   - **Idea:** Calcular el exponente de Hurst en ventanas rodantes de los retornos horarios de BTC. El exponente H mide si la serie temporal tiene "memoria": si H > 0.5 el mercado tiene momentum (lo que sube tiende a seguir subiendo), si H < 0.5 tiene reversión a la media (lo que sube tiende a bajar), y si H ≈ 0.5 es un paseo aleatorio sin memoria. Usar H y sus derivadas como features del modelo.
   - **Diferencia con H-012:** H-012 detecta el estado del mercado (tendencia alcista/bajista/lateral). H-013 mide la **predecibilidad estructural** del mercado — no importa la dirección, sino si el mercado está en un estado donde los patrones pasados tienen continuidad. Son señales ortogonales.
   - **Justificación teórica:**
@@ -132,22 +132,11 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
     - `hurst_regime`: categoría basada en `hurst_168h` (0=reversión si H<0.47, 1=aleatorio si 0.47≤H≤0.53, 2=momentum si H>0.53)
     - `hurst_momentum_signal`: si H > 0.53, usar el signo del retorno reciente como señal de continuidad; si H < 0.47, usar el signo inverso. Valor entre -1 y +1.
   - **Método de cálculo:**
-    - Método R/S (Rescaled Range) de Hurst: clásico pero sesgado en muestras pequeñas
-    - Método DFA (Detrended Fluctuation Analysis): más robusto, recomendado para series financieras
-    - Librería sugerida: `nolds` (Python) — implementa ambos métodos
-    - Ventana mínima para estimación fiable: 100-168 puntos (las ventanas de 168h son las más cortas viables)
-  - **Experimento propuesto:**
-    - Configuración base: 18 features seleccionadas (EXP-005) + 6 features Hurst = 24 features
-    - Modelos: LightGBM + LogReg, ventana 240h, walk-forward 49 folds (365 días)
-    - Comparar vs EXP-008 baseline (50.7% acc, 0.513 AUC)
-    - También probar solo las 6 features Hurst para aislar su señal pura
-    - Análisis extra: visualizar si H fluctúa en el período de datos y si coincide con períodos de alta/baja predecibilidad
-  - **Criterio de éxito:** AUC > 0.53 en 49 folds. Que `hurst_regime` aparezca en el top 5 de importancia de features.
-  - **Criterio de rechazo:** AUC < 0.52 — señal insuficiente. Si H ≈ 0.5 constantemente (mercado siempre aleatorio), la hipótesis no es testeable con nuestros datos.
-  - **Riesgo principal:** La estimación del Hurst requiere ventanas largas para ser fiable. Con 168h (7 días), la estimación tiene alta varianza. Puede generar ruido más que señal. El método DFA es más robusto pero computacionalmente costoso.
-  - **Coste de implementación:** Medio. Requiere instalar `nolds` en el contenedor Docker, implementar la feature, validar la estimación con plots de diagnóstico.
-  - **Prioridad:** Media-alta (hipótesis más original de las pendientes)
-  - **Estado:** ⏳ Pendiente
+    - Método R/S (Rescaled Range) de Hurst: implementado manualmente (sin dependencias externas)
+    - Ventana mínima para estimación fiable: 168h (7 días), warmup de 720h
+  - **Resultado EXP-010:** Best AUC 0.511 (Config C + LightGBM, 44 folds) — por debajo del baseline 0.513. Config B (Hurst solas): AUC 0.505-0.506. Config A (18+6=24): AUC 0.508-0.509. Ninguna configuración supera el baseline.
+  - **Hallazgo interesante:** El Hurst SÍ varía significativamente (mean=0.563, std=0.118, CV=0.21). BTC pasa 59.5% del tiempo en "momentum" (H>0.53), 22.2% en "reversión" (H<0.47), 18.3% en "aleatorio". Pero esta información de segundo orden no predice la dirección de la hora siguiente.
+  - **Estado:** ❌ Refutada
 
 - [ ] **H-014: Entrenamiento condicional por régimen de mercado (conditional modeling)**
   - **Prerequisito:** H-012 o H-013 deben confirmar que la clasificación de régimen tiene poder predictivo (AUC > 0.53).
@@ -191,7 +180,7 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Riesgo principal:** Con 365 días y 3 regímenes, cada modelo puede tener solo ~1,200-2,000 muestras de entrenamiento por fold — ratio features/muestras problemático de nuevo.
   - **Coste de implementación:** Alto — requiere modificar el pipeline de entrenamiento completo, implementar el router, gestionar la validación walk-forward de dos modelos en cascada.
   - **Prioridad:** Media (solo tiene sentido si H-012 funciona)
-  - **Estado:** 🔒 Bloqueada — H-012 refutada (EXP-009). Depende de H-013.
+  - **Estado:** 🔒 Bloqueada — H-012 refutada (EXP-009) y H-013 refutada (EXP-010). Sin clasificador de régimen predictivo.
 
 - [ ] **H-015: Secuencia de velas 15m → predicción de dirección horaria (bottom-up)**
   - **Idea:** Usar la secuencia completa de velas de 15 minutos de las últimas N horas como input para predecir si BTC cerrará al alza o a la baja en la próxima hora. En lugar de agregar las 15m en estadísticas (como hizo EXP-007 con las 5m), preservar la estructura temporal completa de la secuencia.
@@ -304,3 +293,6 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
 
 - [x] **H-012: HMM 3 estados de tendencia** → ❌ EXP-009
   - HMM 3 estados sobre retornos horarios (no volatilidad). 8 features (probabilidades de estado, transiciones, persistencia, confianza). Config A (replace): AUC 0.509, Config B (solo): AUC 0.490-0.493, Config C (ablation): AUC 0.507-0.508. Todo por debajo del baseline 0.513. El régimen de mercado es descriptivo pero no predictivo para BTC 1h.
+
+- [x] **H-013: Exponente de Hurst** → ❌ EXP-010
+  - Hurst R/S en ventanas rodantes 168h/336h/720h. 6 features (3 Hurst continuos + trend + regime + momentum_signal). Config A (18+6=24f): AUC 0.508-0.509. Config B (6 Hurst solas): AUC 0.505-0.506. Config C (2 destiladas): AUC 0.501-0.511. Baseline 0.513. El Hurst varía (mean=0.56, std=0.12, 59.5% momentum) pero no predice dirección 1h.

@@ -6,6 +6,18 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-22
 
+### research: H-013 — Hurst Exponent (EXP-010)
+
+- **EXP-010:** Exponente de Hurst calculado via método R/S en ventanas rodantes (168h/336h/720h) sobre retornos horarios de BTC. 6 features: 3 Hurst continuos + hurst_trend + hurst_regime (categórica) + hurst_momentum_signal.
+  - **Config A** (18 base + 6 Hurst = 24f): LogReg 50.8%/0.508, LightGBM 50.9%/0.509 AUC
+  - **Config B** (6 Hurst solas): LogReg 50.5%/0.505, LightGBM 50.9%/0.506 AUC
+  - **Config C** (2 destiladas: momentum_signal + regime): LogReg 49.8%/0.501, LightGBM 50.8%/0.511 AUC
+  - Baseline EXP-008: 50.7%/0.513 AUC (49 folds). Ninguna config lo supera.
+- **Estadísticas Hurst:** hurst_168h mean=0.563, std=0.118 (CV=0.21 — buena variabilidad). Régimen: 59.5% momentum, 22.2% reversión, 18.3% aleatorio. BTC no es paseo aleatorio constante — el Hurst varía genuinamente.
+- **Conclusión:** H-013 **REFUTADA**. El Hurst exponent mide una propiedad de segundo orden (auto-correlación) que no predice la dirección de la hora siguiente. Saber que el mercado tiene momentum no ayuda si no se conoce la dirección del momentum con edge.
+- **Script:** `scripts/train_h013_hurst.py`
+- **Implementación:** `src/features/hurst.py` — `compute_hurst_rs()` + `compute_hurst_features_rolling()`
+
 ### research: H-012 — HMM 3-State Trend Regime (EXP-009)
 
 - **EXP-009:** HMM 3 estados entrenado sobre retornos horarios (no volatilidad como H-001) con walk-forward (refit cada 24h). 8 features generadas: probabilidades de estado (bull/bear/side), estado actual, transiciones (bull→bear, bear→bull), persistencia, confianza.

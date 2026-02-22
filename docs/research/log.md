@@ -397,3 +397,62 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
   - El hecho de que `regime_transition_prob` del HMM original (H-001) fuera la feature #1 en EXP-005 no se traduce en poder predictivo real — era correlación espuria que desaparece con más datos (confirmado en EXP-008).
   - **H-014 (conditional modeling por régimen) pierde su prerrequisito:** sin señal de régimen predictiva, entrenar modelos separados por régimen no tiene sentido.
 - **Script:** `scripts/train_h012_regime3.py`
+
+---
+
+## EXP-010 — Hurst Exponent (H-013)
+- **Fecha:** 2026-02-22
+- **Hipótesis:** H-013 — El exponente de Hurst calculado en ventanas rodantes de retornos horarios mide si el mercado tiene momentum (H>0.5), reversión a la media (H<0.5) o es paseo aleatorio (H≈0.5). La hipótesis: H fluctúa en el tiempo y detectar en qué estado está el mercado AHORA tiene valor predictivo.
+- **Setup:**
+  - Método: R/S (Rescaled Range) implementado manualmente — sin dependencias externas
+  - Ventanas de cálculo: 168h (7d), 336h (14d), 720h (30d)
+  - 6 features: `hurst_168h`, `hurst_336h`, `hurst_720h`, `hurst_trend` (168h-720h), `hurst_regime` (0/1/2), `hurst_momentum_signal` (dirección condicionada por régimen)
+  - Datos: 8,592 rows, 7,871 usables tras warmup de 720h (target 50.1% up/down)
+  - Validación: walk-forward 44 folds (240h train / 168h test / 168h step, min_train=336)
+  - Modelos: LogReg + LightGBM
+  - **Config A:** 18 base features + 6 Hurst = 24 features
+  - **Config B:** 6 Hurst features solas (señal pura)
+  - **Config C:** hurst_momentum_signal + hurst_regime = 2 features (señal destilada)
+  - Baseline: EXP-008 (50.7% acc, 0.513 AUC, 49 folds)
+- **Estadísticas de Hurst:**
+  - `hurst_168h`: N=7,872, mean=0.563, std=0.118, min=0.159, max=1.015
+  - `hurst_336h`: N=7,872, mean=0.560, std=0.066, min=0.360, max=0.769
+  - `hurst_720h`: N=7,872, mean=0.555, std=0.047, min=0.388, max=0.671
+  - `hurst_trend`: mean=0.009, std=0.122
+  - CV (hurst_168h) = 0.209 — buena variabilidad, no constante
+  - Régimen: 22.2% reversión (H<0.47), 18.3% aleatorio (0.47-0.53), 59.5% momentum (H>0.53)
+  - El mercado BTC pasa la mayoría del tiempo en régimen de momentum (H>0.53), no en paseo aleatorio
+- **Resultado:**
+  | Config | Modelo | Accuracy | ROC-AUC | Brier | Folds |
+  |--------|--------|----------|---------|-------|-------|
+  | A (18+6=24) | LogReg | 50.8% | 0.508 | 0.2864 | 44 |
+  | A (18+6=24) | LightGBM | 50.9% | 0.509 | 0.3200 | 44 |
+  | B (6 Hurst) | LogReg | 50.5% | 0.505 | 0.2612 | 44 |
+  | B (6 Hurst) | LightGBM | 50.9% | 0.506 | 0.2997 | 44 |
+  | C (2 distilled) | LogReg | 49.8% | 0.501 | 0.2547 | 44 |
+  | C (2 distilled) | LightGBM | 50.8% | 0.511 | 0.2541 | 44 |
+  | **Baseline EXP-008** | **LightGBM** | **50.7%** | **0.513** | **0.315** | **49** |
+- **Feature importance (Config A, LightGBM):**
+  - `hurst_336h`: 5.3% (#1) — el modelo la usa pero no mejora la predicción
+  - `hurst_720h`: 4.4%, `hurst_trend`: 4.4%, `hurst_168h`: 4.4% — todas en rango medio
+  - `hurst_momentum_signal`: 0.6% — casi sin uso
+  - `hurst_regime`: 0.0% — sin uso (variable categórica con poco poder discriminante)
+- **Feature importance (Config B, LightGBM, Hurst solas):**
+  - `hurst_336h`: 29.0% (#1), `hurst_720h`: 24.6%, `hurst_168h`: 21.3%, `hurst_trend`: 21.3%
+  - `hurst_momentum_signal`: 3.8%, `hurst_regime`: 0.0%
+  - Los Hurst continuos dominan; las features derivadas (regime, signal) no aportan
+- **Observaciones clave:**
+  1. **Ninguna configuración supera el baseline EXP-008.** El mejor resultado (C+LightGBM: 0.511 AUC) está por debajo del baseline (0.513 AUC).
+  2. **El Hurst SÍ varía** (std=0.118 en 168h, CV=0.21) — la hipótesis era testeable, no hay problema de datos constantes.
+  3. **BTC pasa 59.5% del tiempo en "momentum"** (H>0.53) — esto es interesante pero no predictivo. El mercado puede tener momentum sin que podamos saber la dirección.
+  4. **Las features continuas (hurst_Nh) se usan más que las derivadas** (regime, signal). Pero el uso no se traduce en poder predictivo.
+  5. **Config B (Hurst solas)** logra AUC 0.505-0.506 — ligeramente sobre 0.5 pero sin significancia. Similar a Config B de EXP-009 (regime3 solas: 0.490-0.493), pero menos peor.
+  6. **Config C (destilada)** con LightGBM da el mejor AUC (0.511) — interesante que 2 features logren casi lo mismo que 24, pero sigue sin superar el baseline.
+  7. **44 folds en vez de 49** porque el warmup de 720h consume datos iniciales (5 folds menos que EXP-008).
+- **Conclusiones:**
+  - **H-013 REFUTADA.** El exponente de Hurst no tiene poder predictivo para BTC 1h direction.
+  - A pesar de que el Hurst varía significativamente y el mercado alterna entre regímenes, saber si estamos en momentum o reversión no predice la dirección de la hora siguiente.
+  - **Interpretación:** El Hurst mide una propiedad de segundo orden (auto-correlación de largo plazo). Pero la predicción horaria requiere información de primer orden (dirección). Saber que "lo que sube sigue subiendo" no ayuda si no sabemos si el mercado está subiendo o bajando *ahora* con suficiente edge.
+  - **Implicación para H-014:** El Hurst tampoco sirve como router para conditional modeling. H-014 sigue bloqueada — ni H-012 ni H-013 proporcionan un clasificador de régimen predictivo.
+- **Script:** `scripts/train_h013_hurst.py`
+- **Implementación:** `src/features/hurst.py` — función `compute_hurst_rs()` + `compute_hurst_features_rolling()`

@@ -79,6 +79,12 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | regime3_transition_bear_bull | Estructura/HMM | 009 | 3.0% | ❌ | H-012. P(transición bajista→alcista). Sin señal. |
 | regime3_persistence | Estructura/HMM | 009 | 3.5% | ❌ | H-012. P(mantenerse en estado actual). Más usada de las 8, sin edge. |
 | regime3_confidence | Estructura/HMM | 009 | 2.6% | ❌ | H-012. 1-entropía normalizada. Sin señal. |
+| hurst_168h | Estructura/Hurst | 010 | 4.4% (combined) | ❌ | H-013. Hurst R/S 7d. Varía (mean=0.56, std=0.12) pero sin poder predictivo. |
+| hurst_336h | Estructura/Hurst | 010 | 5.3% (combined, #1) | ❌ | H-013. Hurst R/S 14d. Más usada de las 6 pero sin edge. |
+| hurst_720h | Estructura/Hurst | 010 | 4.4% (combined) | ❌ | H-013. Hurst R/S 30d. Sin señal. |
+| hurst_trend | Estructura/Hurst | 010 | 4.4% (combined) | ❌ | H-013. hurst_168h - hurst_720h. Sin señal. |
+| hurst_regime | Estructura/Hurst | 010 | 0.0% (combined) | ❌ | H-013. Categórica (0/1/2). Sin uso por LightGBM. |
+| hurst_momentum_signal | Estructura/Hurst | 010 | 0.6% (combined) | ❌ | H-013. sign(ret) condicionado por régimen. Casi sin uso. |
 
 ## Features pendientes de evaluar
 
@@ -89,3 +95,4 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | Ensemble models | Modelo | H-008 | ⏳ |
 | Shorter train window (240h) | Parámetro | H-009 | ✅ Probado (EXP-006). LightGBM +1.9pp con 240h. |
 | HMM 3-state trend regime (8 features) | Estructura | H-012 | ❌ Probado (EXP-009). AUC 0.509 < baseline 0.513. Sin señal. |
+| Hurst exponent rolling (6 features) | Estructura | H-013 | ❌ Probado (EXP-010). AUC 0.511 < baseline 0.513. Sin señal. |
