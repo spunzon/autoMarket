@@ -102,6 +102,14 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 
 | rolling_zscore_168h (all 18 features) | Normalización | 014 | N/A | ❌ | H-020. Rolling z-score (168h ventana, clip ±5) sobre las 18 features seleccionadas. LogReg AUC +0.005, LightGBM AUC -0.006 vs raw. Delta dentro del ruido. La normalización no es el problema. |
 
+| ls_global_ratio | Smart money/L-S | 015 | 16.1% (Config A) | 🧪 | H-023. Ratio L/S global Binance Futures. AUC 0.557 en Config A (7 LS solas). Indicativa positiva. |
+| ls_top_account_ratio | Smart money/L-S | 015 | 19.7% (Config A) | 🧪 | H-023. Ratio L/S top traders por cuenta. |
+| ls_top_position_ratio | Smart money/L-S | 015 | 21.7% (Config A) | 🧪 | H-023. Ratio L/S top traders por posición. Corr -0.063 con target (contrarian). |
+| ls_top_vs_global | Smart money/L-S | 015 | 15.5% (Config A) | 🧪 | H-023. Divergencia top traders vs retail. Mean=-0.657 (top más cautos). |
+| ls_top_extreme_long | Smart money/L-S | 015 | 0.0% (Config A) | ❌ | H-023. Binaria P75. Sin uso por LightGBM. |
+| ls_top_extreme_short | Smart money/L-S | 015 | 0.1% (Config A) | ❌ | H-023. Binaria P25. Casi sin uso. |
+| ls_top_ratio_change_3h | Smart money/L-S | 015 | **27.0%** (Config A, #1) | 🧪 | H-023. Cambio 3h en top_position ratio. Feature más importante — ¿acumulando o distribuyendo? |
+
 ## Features pendientes de evaluar
 
 | Feature candidata | Categoría | Hipótesis | Estado |
@@ -114,3 +122,4 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | Hurst exponent rolling (6 features) | Estructura | H-013 | ❌ Probado (EXP-010). AUC 0.511 < baseline 0.513. Sin señal. |
 | MTF 15m candle sequences (N=4,8,16,32) | Secuencia 15m | H-015 | ❌ Probado (EXP-011). AUC 0.510 < baseline 0.513. Sin señal. |
 | 1h→15m MTF (8 micro + 18 hourly = 26f) | MTF 15m target | H-016 | ⏳ Probado (EXP-012). Best AUC 0.524. Marginal — :00 position AUC 0.534. |
+| Binance L/S ratio (7 features) | Smart money | H-023 | 🧪 Probado (EXP-015). **Best AUC 0.557** (7 LS solas). Primer resultado >0.55. Indicativa positiva, requiere más datos. |

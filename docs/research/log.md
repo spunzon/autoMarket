@@ -697,3 +697,81 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
   - **LightGBM es robusto a normalización:** Como usa decision trees (split-based), la normalización no debería importar. El resultado confirma esto.
   - **LogReg se beneficia ligeramente de mejor calibración** pero no de mejor discriminación (AUC ≈ constante).
 - **Script:** `scripts/train_h020_log_returns.py`
+
+---
+
+## EXP-015 — Binance Top Trader Long/Short Ratio (H-023)
+- **Fecha:** 2026-02-22
+- **Hipótesis:** H-023 — El ratio largo/corto de los top traders de Binance Futures (posicionamiento de smart money) predice la dirección de BTC en la hora siguiente. A diferencia de todas las features anteriores, esta información NO deriva del precio — refleja lo que los participantes más grandes del mercado están haciendo realmente.
+- **Setup:**
+  - Backfill: 500 horas (3 endpoints × 500 registros) de datos L/S ratio de Binance Futures API pública
+  - Tabla nueva: `raw_long_short` (timestamp, symbol, source, long_ratio, short_ratio, ls_ratio)
+  - Endpoints: globalLongShortAccountRatio, topLongShortAccountRatio, topLongShortPositionRatio
+  - Período: 2026-02-02 → 2026-02-22 (~21 días)
+  - 7 features generadas:
+    - `ls_global_ratio`: ratio L/S global (todos los traders)
+    - `ls_top_account_ratio`: ratio de top traders por cuenta
+    - `ls_top_position_ratio`: ratio de top traders por posición (el más relevante)
+    - `ls_top_vs_global`: diferencia top_position - global (divergencia smart money vs retail)
+    - `ls_top_extreme_long`: 1 si top_position > P75 (señal contrarian bajista)
+    - `ls_top_extreme_short`: 1 si top_position < P25 (señal contrarian alcista)
+    - `ls_top_ratio_change_3h`: cambio de top_position en 3 horas (¿acumulando o distribuyendo?)
+  - Datos: **494 muestras** etiquetadas (de 500 timestamps L/S con overlap en features)
+  - Target: 248 up (50.2%) / 246 down — casi perfectamente balanceado
+  - Walk-forward ADAPTADO: **4 folds** (240 train / 60 test / step 60) — pocos folds por dataset pequeño
+  - Modelos: LogReg (StandardScaler) + LightGBM (n_estimators=200, lr=0.05, num_leaves=31, max_depth=6)
+  - **Config A:** 7 features LS solas (señal pura del posicionamiento)
+  - **Config B:** 18 base features (EXP-005) + 7 LS = 25 features combinadas
+  - Baseline: 50% (azar). Threshold éxito: AUC > 0.55. Threshold rechazo: AUC < 0.52.
+- **Estadísticas de features LS:**
+  - `ls_top_position_ratio`: mean=1.383, std=0.199 (rango 1.16-2.02). P25=1.249, P75=1.420.
+  - `ls_global_ratio`: mean=2.040 (más de 2× más traders largos que cortos globalmente)
+  - `ls_top_vs_global`: mean=-0.657 (top traders consistentemente MENOS largos que el retail — smart money es más cauta)
+  - `ls_top_ratio_change_3h`: mean≈0, std=0.047 (cambios pequeños pero con buena varianza)
+- **Correlaciones features ↔ target:**
+  - `ls_top_extreme_long/short`: -0.068 (la más fuerte — señal contrarian)
+  - `ls_top_position_ratio`: -0.063 (negativa — muchos largos → baja)
+  - `ls_top_ratio_change_3h`: +0.050 (positiva — si están acumulando largos, sube)
+  - Nota: correlaciones pequeñas pero consistentes con la lógica contrarian
+- **Resultado:**
+  | Config | Modelo | Accuracy | ROC-AUC | Brier | Folds |
+  |--------|--------|----------|---------|-------|-------|
+  | **A (7 LS only)** | **LightGBM** | **54.6%** | **0.557** | 0.2845 | **4** |
+  | A (7 LS only) | LogReg | 54.2% | 0.554 | 0.2521 | 4 |
+  | B (25 combined) | LogReg | 47.1% | 0.487 | 0.2767 | 4 |
+  | B (25 combined) | LightGBM | 44.2% | 0.428 | 0.3399 | 4 |
+  | Baseline | (azar) | 50.0% | 0.500 | — | — |
+  | EXP-008 ref | LightGBM | 50.7% | 0.513 | 0.315 | 49 |
+- **Feature importance (Config A, LightGBM):**
+  - `ls_top_ratio_change_3h`: **27.0%** (#1 — ¿están acumulando o distribuyendo?)
+  - `ls_top_position_ratio`: 21.7% (#2 — nivel absoluto del ratio)
+  - `ls_top_account_ratio`: 19.7%
+  - `ls_global_ratio`: 16.1%
+  - `ls_top_vs_global`: 15.5%
+  - `ls_top_extreme_short`: 0.1% — casi sin uso
+  - `ls_top_extreme_long`: 0.0% — sin uso
+- **Feature importance (Config B, LightGBM, 25 features):**
+  - LS features en posiciones medias-bajas: `ls_top_ratio_change_3h` 5.9% (#2), `ls_global_ratio` 4.0%, `ls_top_position_ratio` 3.8%
+  - Base features dominan: `r_lag_6` 7.4% (#1), `r_lag_2` 5.6%, `volatility_1h` 5.3%
+  - Las features binarias extremas (long/short) con 0% importancia
+- **Per-fold stability (AUC):**
+  - Config A + LightGBM: mean=0.559, std=0.039, rango [0.493–0.595] — relativamente estable
+  - Config A + LogReg: mean=0.542, std=0.023, rango [0.514–0.577] — más estable
+  - Config B + LightGBM: mean=0.431, std=0.102 — muy inestable (25 features / 240 muestras)
+- **Observaciones clave:**
+  1. **Config A (LS solas) supera el threshold de éxito (AUC 0.557 > 0.55).** Es el PRIMER resultado del proyecto que supera 0.55 AUC. LightGBM y LogReg ambos superan 0.55.
+  2. **Config B (combinada) colapsa.** 25 features / 240 muestras = ratio 0.104, demasiado alto. El modelo overfittea masivamente (AUC 0.428 — peor que azar). Las features base diluyen la señal LS.
+  3. **La señal LS es contrarian:** correlación negativa ratio↔target confirma que cuando hay demasiados largos, el precio tiende a bajar. Consistente con la teoría de liquidaciones y mean-reversion de posicionamiento.
+  4. **`ls_top_ratio_change_3h` es la feature más importante (27%):** El CAMBIO en posicionamiento (¿están acumulando o liquidando?) es más informativo que el NIVEL absoluto del ratio. Esto es coherente — los traders top ajustan posiciones antes de que el mercado se mueva.
+  5. **Las features binarias extremas (P25/P75) no aportan.** La señal está en los valores continuos, no en umbrales arbitrarios.
+  6. **Top traders son más cautos que el retail:** ls_top_vs_global = -0.657 en promedio (top traders significativamente menos largos que el mercado global). Smart money no sigue el herd.
+  7. **Solo 4 folds (SE ≈ 3.2%):** Los resultados son estadísticamente marginales. AUC 0.557 a 1.8 SE de 0.500 — borderline significativo. Necesita validación con más datos.
+  8. **LogReg calibra mejor:** Brier 0.252 vs 0.285 (LightGBM). Pero LightGBM logra mejor AUC (0.557 vs 0.554).
+- **Conclusiones:**
+  - **H-023 INDICATIVA POSITIVA (⏳):** Primer resultado del proyecto que supera AUC 0.55. La señal del posicionamiento de smart money es la más prometedora encontrada hasta ahora.
+  - **La señal NO deriva del precio** — a diferencia de todos los experimentos anteriores (EXP-001 a EXP-014) que usaban features derivadas del precio/volumen/indicadores técnicos. El L/S ratio captura información de POSICIONAMIENTO que no está en la acción del precio.
+  - **Esto confirma la hipótesis central del proyecto:** la señal predictiva para BTC 1h no está en los indicadores técnicos (completamente arbitrados) sino en información alternativa sobre el comportamiento de otros participantes del mercado.
+  - **LIMITACIÓN CRÍTICA:** Solo 4 folds / 494 muestras / 21 días. Los resultados pueden ser ruido estadístico. SE ≈ 3.2%, lo que hace el resultado borderline significativo. Necesita al menos 60 días más de datos (~1500 muestras, ~20 folds) para validación robusta.
+  - **Recomendación:** (1) Añadir captura continua de L/S ratio al collector (cada hora). (2) Re-evaluar H-023 en 30-60 días con ~1500+ muestras. (3) Si se confirma con más datos, integrar como feature primaria del modelo de decisión.
+- **Script:** `scripts/train_h023_long_short.py`
+- **Backfill:** `scripts/backfill_long_short.py`

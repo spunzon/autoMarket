@@ -6,6 +6,24 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-22
 
+### research: H-023 — Binance Top Trader Long/Short Ratio (EXP-015)
+
+- **Nuevo dato alternativo:** Ratio largo/corto de los top traders de Binance Futures — información de POSICIONAMIENTO (no derivada del precio). 3 endpoints públicos sin API key.
+- **Backfill:** 500 horas × 3 fuentes = 1,500 registros en nueva tabla `raw_long_short`. Período: 2026-02-02 → 2026-02-22.
+- **7 features generadas:** ls_global_ratio, ls_top_account_ratio, ls_top_position_ratio, ls_top_vs_global, ls_top_extreme_long/short, ls_top_ratio_change_3h.
+- **EXP-015:** Walk-forward 4 folds (240/60/60), 494 muestras, 2 configs × 2 modelos.
+  - **Config A (7 LS solas) + LightGBM: AUC 0.557, acc 54.6%** — PRIMER resultado >0.55 AUC del proyecto.
+  - Config A + LogReg: AUC 0.554, acc 54.2%.
+  - Config B (25 combined): AUC 0.428-0.487 — overfitting (25f/240 muestras).
+- **Hallazgos clave:**
+  - Señal contrarian confirmada: ls_top_position_ratio correlaciona -0.063 con target.
+  - `ls_top_ratio_change_3h` es la feature #1 (27% importancia) — el CAMBIO en posicionamiento predice mejor que el NIVEL.
+  - Top traders son más cautos que retail (ls_top_vs_global = -0.657).
+  - Features binarias extremas (P25/P75) no aportan.
+- **Limitación:** Solo 4 folds / 21 días / SE ≈ 3.2%. Resultado borderline significativo.
+- **Conclusión:** H-023 **indicativa positiva** (⏳). Recomendación: capturar datos continuamente, re-evaluar en 30-60 días.
+- **Scripts:** `scripts/backfill_long_short.py`, `scripts/train_h023_long_short.py`
+
 ### research: H-020 — Rolling Z-score Normalization (EXP-014)
 
 - **Auditoría crítica:** El pipeline YA usa log-returns (`np.log(current/past)` en `price.py:71`) desde EXP-001. La hipótesis H-020 asumía retornos simples — premisa incorrecta. Solo se probó rolling z-score.

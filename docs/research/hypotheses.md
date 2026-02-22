@@ -353,7 +353,9 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Criterio de éxito:** AUC > 0.55 con los datos disponibles (umbral más alto porque el dataset es pequeño y los resultados menos robustos).
   - **Criterio de rechazo:** AUC < 0.52 — sin señal incluso con datos frescos.
   - **Prioridad:** Muy alta — máximo potencial práctico, mínima fricción de implementación
-  - **Estado:** ⏳ Pendiente
+  - **Resultado EXP-015:** **Best AUC 0.557** (Config A: 7 LS features only + LightGBM, 4 folds, 494 muestras). Config A + LogReg: AUC 0.554. Config B (25 combined): AUC 0.428-0.487 (overfitting por 25f/240 muestras). **Primer resultado del proyecto que supera AUC 0.55.** La señal es contrarian: ls_top_position_ratio correlaciona -0.063 con target (muchos largos → baja). `ls_top_ratio_change_3h` es la feature #1 (27% importancia). Las features binarias extremas (P25/P75) no aportan. Top traders son más cautos que retail (ls_top_vs_global = -0.657).
+  - **LIMITACIÓN:** Solo 4 folds / 494 muestras / 21 días. SE ≈ 3.2%. Resultado borderline significativo. Necesita ≥60 días más de datos para validación robusta.
+  - **Estado:** ⏳ Indicativa positiva — señal prometedora pero insuficientes datos para confirmar. Capturar datos continuamente y re-evaluar en 30-60 días.
 
 - [ ] **H-018: CVD (Cumulative Volume Delta) como señal de divergencia precio-flujo**
   - **Origen:** Literatura 2023-2025 identifica CVD como señal accionable para predicción horaria. Los datos necesarios (taker_buy_volume) ya están en raw_klines.
