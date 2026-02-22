@@ -320,6 +320,41 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Resultado EXP-013:** Best AUC 0.526 (Config C: 4 ret lags 15m + LogReg, 49 folds) — por debajo del baseline H-016 :00 (AUC 0.534). Config A (18 hourly solas): AUC 0.508-0.511. Config B (24 full): AUC 0.511. La especialización pierde 3/4 de los datos de entrenamiento sin ganar homogeneidad suficiente. La señal en :00 de H-016 proviene de la autocorrelación débil de retornos 15m amplificada por 4× más datos de entrenamiento, no de un patrón específico de "opening range".
   - **Estado:** ❌ Refutada
 
+- [ ] **H-023: Binance Top Trader Long/Short Ratio como señal de smart money**
+  - **Idea:** Binance publica cada 5 minutos el ratio largo/corto de sus cuentas de futuros, segmentado en tres niveles: traders globales, top traders por cuenta y top traders por posición. Los "top traders" son las cuentas con mayor volumen operado — probablemente institucionales y traders profesionales. Cuando este ratio es extremo (demasiados largos o demasiados cortos), el mercado tiende a revertir porque esas posiciones deben liquidarse eventualmente.
+  - **Por qué este dato es diferente a todo lo probado hasta ahora:**
+    - No deriva del precio (como indicadores técnicos, retornos, volatilidad)
+    - Refleja el posicionamiento REAL de otros participantes del mercado — qué están haciendo, no qué ha hecho el precio
+    - El ratio de top traders es especialmente valioso: estas cuentas tienen más información y recursos que el trader retail medio
+    - Es accesible en tiempo real vía API pública de Binance sin autenticación — directamente usable en producción
+  - **Fuente de datos:** Binance Futures API (pública, sin API key):
+    - `GET https://fapi.binance.com/futures/data/globalLongShortAccountRatio?symbol=BTCUSDT&period=1h&limit=500`
+    - `GET https://fapi.binance.com/futures/data/topLongShortAccountRatio?symbol=BTCUSDT&period=1h&limit=500`
+    - `GET https://fapi.binance.com/futures/data/topLongShortPositionRatio?symbol=BTCUSDT&period=1h&limit=500`
+    - Histórico disponible: ~30 días por endpoint (limit=500 a 1h). Para 365 días hay que empezar a capturar.
+    - **Nota crítica:** Binance solo guarda ~30 días de histórico para estos endpoints. El backfill máximo disponible hoy es ~500 horas (~21 días). Para este experimento usaremos los datos disponibles y aceptaremos el dataset reducido.
+  - **Features a generar:**
+    - `ls_global_ratio`: ratio global largo/corto (>1 = más largos, <1 = más cortos)
+    - `ls_top_account_ratio`: ratio de top traders por cuenta
+    - `ls_top_position_ratio`: ratio de top traders por posición (el más relevante — tamaño de posición)
+    - `ls_top_vs_global`: diferencia entre top traders y ratio global (si top traders están más cortos que el retail = señal bajista fuerte)
+    - `ls_top_extreme_long`: 1 si ls_top_position_ratio > percentil 75 histórico (crowd demasiado largo = señal contrarian bajista)
+    - `ls_top_extreme_short`: 1 si ls_top_position_ratio < percentil 25 histórico (señal contrarian alcista)
+    - `ls_top_ratio_change_3h`: cambio del ratio de top traders en las últimas 3 horas (¿están acumulando o distribuyendo?)
+  - **Experimento:**
+    - Backfill inmediato de los ~500h disponibles (~21 días) de los tres endpoints
+    - Almacenar en nueva tabla `raw_long_short` en la BD
+    - Entrenar con los datos disponibles (~500 muestras), walk-forward adaptado: 240 train / 60 test / step 60 (~4 folds — pocas, pero es lo que hay)
+    - Si señal prometedora: continuar capturando y re-evaluar en 30-60 días con más datos
+    - Configuraciones: (A) 7 features LS solas, (B) 18 base + 7 LS = 25 features
+    - Modelos: LightGBM + LogReg
+  - **Limitación principal:** ~500h de histórico → muy pocos folds de walk-forward. Los resultados serán indicativos, no conclusivos. Necesitan validación con más datos.
+  - **Uso en producción:** Si hay señal, este dato se puede consultar en tiempo real cada hora antes de decidir si operar en Polymarket. Zero infraestructura adicional — misma API de Binance que ya usamos.
+  - **Criterio de éxito:** AUC > 0.55 con los datos disponibles (umbral más alto porque el dataset es pequeño y los resultados menos robustos).
+  - **Criterio de rechazo:** AUC < 0.52 — sin señal incluso con datos frescos.
+  - **Prioridad:** Muy alta — máximo potencial práctico, mínima fricción de implementación
+  - **Estado:** ⏳ Pendiente
+
 - [ ] **H-018: CVD (Cumulative Volume Delta) como señal de divergencia precio-flujo**
   - **Origen:** Literatura 2023-2025 identifica CVD como señal accionable para predicción horaria. Los datos necesarios (taker_buy_volume) ya están en raw_klines.
   - **Idea:** CVD = suma acumulada de (taker_buy_volume - taker_sell_volume) en una ventana rodante. Cuando el precio sube pero CVD baja (divergencia bajista) o el precio baja pero CVD sube (divergencia alcista), el precio tiende a revertir hacia CVD. Esta divergencia captura presión "oculta" del mercado que el precio todavía no ha reflejado.
