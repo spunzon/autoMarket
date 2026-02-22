@@ -91,6 +91,15 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | mtf_15m_seq_N16 (112 features) | Secuencia 15m | 011 | Uniforme (~0.5% cada) | ❌ | H-015. Mejor ventana. Config A: AUC 0.506, Config B: AUC 0.510. Aún bajo baseline 0.513. |
 | mtf_15m_seq_N32 (224 features) | Secuencia 15m | 011 | Uniforme (~0.2% cada) | ❌ | H-015. 32 velas × 7 features. AUC 0.500. Ratio features/muestras > 1.0. |
 
+| ret_15m_lag1 | Micro 15m | 012 | 5.1% (Config B) | ⏳ | H-016. Retorno vela 15m previa completada. AUC 0.521 (solo lags, LogReg). |
+| ret_15m_lag2 | Micro 15m | 012 | 5.0% (Config B) | ⏳ | H-016. Retorno 2ª vela previa. |
+| ret_15m_lag3 | Micro 15m | 012 | 5.4% (Config B, #1) | ⏳ | H-016. Retorno 3ª vela previa. |
+| ret_15m_lag4 | Micro 15m | 012 | 4.8% (Config B) | ⏳ | H-016. Retorno 4ª vela previa. |
+| vol_15m_ratio | Micro 15m | 012 | 4.7% (Config B) | ⏳ | H-016. Vol vela previa / media 8 velas. |
+| taker_ratio_15m | Micro 15m | 012 | 4.9% (Config B) | ⏳ | H-016. taker_buy/vol de vela previa. |
+| intra_hour_position | Micro 15m | 012 | 0.7% (Config B) | ❌ | H-016. Posición dentro de hora (0/0.25/0.5/0.75). Casi sin uso. |
+| intra_hour_ret | Micro 15m | 012 | 4.6% (Config B) | ⏳ | H-016. Retorno acumulado desde inicio de hora (usando close[t-1]). |
+
 ## Features pendientes de evaluar
 
 | Feature candidata | Categoría | Hipótesis | Estado |
@@ -102,3 +111,4 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | HMM 3-state trend regime (8 features) | Estructura | H-012 | ❌ Probado (EXP-009). AUC 0.509 < baseline 0.513. Sin señal. |
 | Hurst exponent rolling (6 features) | Estructura | H-013 | ❌ Probado (EXP-010). AUC 0.511 < baseline 0.513. Sin señal. |
 | MTF 15m candle sequences (N=4,8,16,32) | Secuencia 15m | H-015 | ❌ Probado (EXP-011). AUC 0.510 < baseline 0.513. Sin señal. |
+| 1h→15m MTF (8 micro + 18 hourly = 26f) | MTF 15m target | H-016 | ⏳ Probado (EXP-012). Best AUC 0.524. Marginal — :00 position AUC 0.534. |

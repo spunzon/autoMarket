@@ -6,6 +6,24 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-22
 
+### research: H-016 — 1h Features → 15m Direction (EXP-012)
+
+- **EXP-012:** Cambia el target de predicción de 1h a 15 minutos. Usa features del contexto horario (Bloque A: 18 features EXP-005) + microestructura 15m (Bloque B: 8 features — ret lags 1-4, vol_15m_ratio, taker_ratio_15m, intra_hour_position, intra_hour_ret).
+  - 34,358 muestras (365 días de velas 15m), target 49.8% up / 50.2% down.
+  - Walk-forward 49 folds (960 train / 672 test / 672 step, equivalente a 240h/168h en 15m).
+  - **Config A** (micro 15m solas, 8f): LogReg 51.6%/0.522 AUC, LightGBM 50.8%/0.513 AUC.
+  - **Config B** (hourly + micro, 26f): LogReg 51.1%/0.516, **LightGBM 51.8%/0.524 AUC** (mejor).
+  - **Config C** (ret lags 1-4 solo, 4f): LogReg 51.4%/0.521, LightGBM 50.6%/0.508.
+  - Baseline: 50% (azar). Threshold: AUC > 0.53.
+- **Análisis por posición intra-hora (Config B + LightGBM):**
+  - :00 (1ª vela): acc=52.7%, **AUC=0.534** — supera marginalmente el threshold.
+  - :15: 51.9%/0.529, :30: 51.6%/0.521, :45: 51.0%/0.511.
+  - La señal se degrada progresivamente dentro de la hora — la información horaria recién actualizada provee la mayor señal.
+- **Feature importance (Config B):** Hourly features dominan (64.8%) vs micro 15m (35.2%).
+- **Data leakage corregido:** Run inicial usaba features del candle actual (vol, taker, intra_hour_ret con close[t]) → AUC 0.942 (falso). Corregido desplazando todo a candle t-1.
+- **Conclusión:** H-016 **INCONCLUSA (MARGINAL)**. Best AUC 0.524 no alcanza threshold global 0.53, pero la primera vela de cada hora (posición :00) alcanza AUC 0.534. Señal estadísticamente significativa (p<0.001, N=34K) pero magnitud insuficiente para trading generalizado. Posible estrategia: operar solo la primera vela de cada hora.
+- **Script:** `scripts/train_h016_mtf_1h_to_15m.py`
+
 ### research: H-015 — Multi-Timeframe 15m → 1h (EXP-011)
 
 - **Backfill:** 35,040 velas BTCUSDT 15m (365 días) descargadas de Binance e insertadas en `raw_klines` (interval='15m').

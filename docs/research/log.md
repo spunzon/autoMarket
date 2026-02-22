@@ -521,3 +521,72 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
   - **La señal predictiva para BTC 1h, si existe, no está en la microestructura de precio/volumen** — ni en velas horarias (EXP-001–008), ni en velas de 5m (EXP-007), ni en velas de 15m (EXP-011). El mercado es eficiente en este timeframe.
 - **Script:** `scripts/train_h015_mtf_15m.py`
 - **Implementación:** `src/features/mtf_15m.py` — `compute_candle_features()` + `build_sequence_features()`
+
+---
+
+## EXP-012 — 1h Features → 15m Direction Prediction (H-016)
+- **Fecha:** 2026-02-22
+- **Hipótesis:** H-016 — Usar features del contexto horario (tendencia, régimen, volumen) + microestructura 15m para predecir si BTC subirá o bajará en los próximos **15 minutos**. Motivación: Polymarket tiene mercados de 15m para BTC — 4 oportunidades por hora en mercados potencialmente menos eficientes.
+- **Setup:**
+  - Target: `1` si `close[t] > close[t-1]` para cada vela de 15m (¿subió BTC en este período de 15m?)
+  - Datos: 35,040 velas BTCUSDT 15m (365 días), 34,358 muestras usables tras drop NaN
+  - Target distribution: 17,120 up (49.8%) / 17,238 down (50.2%) — balanceado
+  - **Bloque A** (contexto 1h): las 18 features seleccionadas en EXP-005 (12 pipeline + 6 lags), forward-filled a timestamps 15m
+  - **Bloque B** (micro 15m, 8 features):
+    - `ret_15m_lag1..lag4`: retornos de las 4 velas 15m previas completadas
+    - `vol_15m_ratio`: volumen vela previa / media 8 velas previas
+    - `taker_ratio_15m`: taker_buy / volume de vela previa
+    - `intra_hour_position`: posición dentro de la hora (0.0, 0.25, 0.5, 0.75)
+    - `intra_hour_ret`: retorno acumulado desde inicio de hora (usando close[t-1], no close[t])
+  - Walk-forward: **49 folds** (960 train / 672 test / 672 step, min_train=960) — equivalente a 240h train / 168h test adaptado a 15m
+  - Modelos: LogReg (StandardScaler) + LightGBM (n_estimators=200, lr=0.05, num_leaves=31, max_depth=6)
+  - **Config A:** Solo Bloque B (8 features micro 15m)
+  - **Config B:** Bloque A + Bloque B (18 hourly + 8 micro = 26 features)
+  - **Config C:** Solo ret_15m_lag1..lag4 (4 features, señal destilada, análogo a H-011 en 15m)
+  - Baseline: 50% (azar) — problema distinto a predicción 1h
+- **Nota sobre data leakage:** Run inicial (no registrado) usaba features del candle actual (vol_15m_ratio, taker_ratio_15m, intra_hour_ret con close[t]) que leakeaban el target → 86.3% accuracy, AUC 0.942. Corregido desplazando todas las features para usar solo datos de candles completados (t-1 y anteriores).
+- **Resultado:**
+  | Config | Modelo | Accuracy | ROC-AUC | Brier | Folds |
+  |--------|--------|----------|---------|-------|-------|
+  | A (Block B only, 8f) | LogReg | 51.6% | 0.522 | 0.2512 | 49 |
+  | A (Block B only, 8f) | LightGBM | 50.8% | 0.513 | 0.2777 | 49 |
+  | B (Block A+B, 26f) | LogReg | 51.1% | 0.516 | 0.2627 | 49 |
+  | **B (Block A+B, 26f)** | **LightGBM** | **51.8%** | **0.524** | 0.2891 | **49** |
+  | C (ret lags 1-4, 4f) | LogReg | 51.4% | 0.521 | 0.2507 | 49 |
+  | C (ret lags 1-4, 4f) | LightGBM | 50.6% | 0.508 | 0.2764 | 49 |
+- **Análisis por posición intra-hora (Config B + LightGBM):**
+  | Posición | Acc | AUC | n |
+  |----------|-----|-----|---|
+  | :00 (1ª vela) | 52.7% | 0.534 | 8,232 |
+  | :15 | 51.9% | 0.529 | 8,232 |
+  | :30 | 51.6% | 0.521 | 8,232 |
+  | :45 (última) | 51.0% | 0.511 | 8,232 |
+  - La primera vela de la hora (:00) tiene mejor predictibilidad (AUC 0.534 > threshold 0.53) — el contexto horario recién actualizado aporta la mayor señal
+  - La señal se degrada progresivamente dentro de la hora
+- **Feature importance (Config B, LightGBM, full data):**
+  - Dominancia: **Hourly 64.8%** vs Micro 15m 35.2% — las features horarias dominan en el modelo combinado
+  - Top 5: ret_15m_lag3 (5.4%), ret_15m_lag1 (5.1%), ret_15m_lag2 (5.0%), taker_ratio_15m (4.9%), ret_15m_lag4 (4.8%)
+  - Importancia bastante uniforme (3.0%-5.4%) — sin feature dominante
+  - `intra_hour_position`: solo 0.7% importancia — el modelo no explota la posición dentro de la hora
+- **Feature importance (Config A, LightGBM, micro 15m solas):**
+  - `ret_15m_lag4`: 15.8%, `ret_15m_lag2`: 14.7%, `taker_ratio_15m`: 14.6%, `vol_15m_ratio`: 14.4%
+  - `intra_hour_ret`: 12.5%, `ret_15m_lag1`: 12.1% — importancia uniforme entre features micro
+  - `intra_hour_position`: 1.9% — casi sin uso
+- **Target por posición intra-hora:**
+  - :00 → 49.48%, :15 → 49.58%, :30 → 49.69%, :45 → 50.56%
+  - Sin sesgo significativo de target por posición
+- **Observaciones clave:**
+  1. **Best AUC 0.524 (Config B + LightGBM) — MARGINAL:** Supera 0.52 pero no alcanza el threshold de 0.53. No cumple criterio de éxito pero tampoco es un rechazo claro.
+  2. **La primera vela de la hora tiene edge:** AUC 0.534 en posición :00 supera marginalmente el threshold de 0.53. El contexto horario recién actualizado provee la mayor señal — es coherente con la hipótesis de que el régimen horario informa la dirección de 15m.
+  3. **Config B > Config A para LightGBM:** Añadir el contexto horario mejora de AUC 0.513 a 0.524 (+0.011). Las features horarias aportan señal real al modelo 15m.
+  4. **LogReg calibra mejor que LightGBM:** Brier 0.251 vs 0.289. Pero LightGBM logra mejor AUC en Config B (0.524 vs 0.516).
+  5. **Config C (ret lags puros 15m) + LogReg = AUC 0.521:** Similar al mejor resultado de H-011 (AUC 0.531 con retornos 1h). La autocorrelación débil de retornos existe también en 15m.
+  6. **Señal más fuerte que en experimentos 1h:** Los mejores resultados de 15m (0.524 AUC) superan a EXP-008 (0.513 AUC con 1h), pero hay que tener en cuenta que el N de muestras es 4× mayor (34K vs 8.5K), lo que reduce el error estándar pero no necesariamente indica señal más fuerte.
+  7. **~34,000 muestras de test** (49 × 672) → SE ≈ 0.27%. El resultado de 51.8% está a ~6.7 SE de 50% → estadísticamente significativo (p < 0.001). Pero la magnitud es pequeña.
+- **Conclusiones:**
+  - **H-016 INCONCLUSA (MARGINAL).** Hay una señal débil pero estadísticamente significativa (p < 0.001 por N alto). El AUC 0.524 no alcanza el threshold de 0.53, pero la primera vela de la hora sí lo supera marginalmente (0.534).
+  - **El contexto horario aporta señal para predicción 15m** — Config B supera a Config A en LightGBM, y las features hourly dominan la importancia (64.8%). Esto confirma parcialmente la hipótesis de que la tendencia horaria informa los movimientos de 15m.
+  - **Comparación con predicción 1h:** El edge es ligeramente mejor en 15m (0.524 vs 0.513 para 1h) pero no dramáticamente. La hipótesis de que "los mercados 15m son menos eficientes" no se confirma con fuerza.
+  - **Implicación para Polymarket 15m:** Con AUC 0.524, el edge teórico es mínimo (~1.8pp sobre 50%). Para operar necesitaríamos descontar fees y slippage de Polymarket. Probablemente insuficiente para trading real.
+  - **Hallazgo interesante:** La degradación de señal :00 → :45 sugiere que la señal proviene del contexto horario recién actualizado. Una estrategia que solo opera la primera vela de cada hora (posición :00) tendría AUC ~0.534, lo que podría acercarse a ser tradeable.
+- **Script:** `scripts/train_h016_mtf_1h_to_15m.py`

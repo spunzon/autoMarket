@@ -276,7 +276,8 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
     - Los mercados Polymarket de 15m son menos líquidos → mayor spread → mayor tolerancia al error del modelo
   - **Riesgo principal:** El target de 15m es mucho más ruidoso que el de 1h (más reversión a la media intradía). Puede que ningún contexto sea suficiente para predecir 15m con edge.
   - **Prioridad:** Muy alta — si funciona, es la hipótesis con aplicación práctica más directa de todo el proyecto
-  - **Estado:** ⏳ Pendiente (backfill 15m completado; investigar Polymarket 15m API)
+  - **Resultado EXP-012:** Best AUC 0.524 (Config B: Block A+B, 26 features, LightGBM, 49 folds). Config A (micro 15m solas): AUC 0.513-0.522. Config C (ret lags): AUC 0.508-0.521. Baseline: 50%. Threshold: 0.53. La primera vela de la hora (:00) alcanza AUC 0.534 — la señal se degrada hacia :45 (AUC 0.511). Hourly features dominan la importancia (64.8% vs 35.2% micro). Señal estadísticamente significativa (p<0.001, N=34K) pero magnitud insuficiente (1.8pp sobre azar).
+  - **Estado:** ⏳ Inconclusa — señal débil real pero no alcanza threshold 0.53 global. Primera vela de hora (:00) marginalmente tradeable (AUC 0.534)
 
 ## Refutadas
 
