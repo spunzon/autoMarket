@@ -279,6 +279,46 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Resultado EXP-012:** Best AUC 0.524 (Config B: Block A+B, 26 features, LightGBM, 49 folds). Config A (micro 15m solas): AUC 0.513-0.522. Config C (ret lags): AUC 0.508-0.521. Baseline: 50%. Threshold: 0.53. La primera vela de la hora (:00) alcanza AUC 0.534 — la señal se degrada hacia :45 (AUC 0.511). Hourly features dominan la importancia (64.8% vs 35.2% micro). Señal estadísticamente significativa (p<0.001, N=34K) pero magnitud insuficiente (1.8pp sobre azar).
   - **Estado:** ⏳ Inconclusa — señal débil real pero no alcanza threshold 0.53 global. Primera vela de hora (:00) marginalmente tradeable (AUC 0.534)
 
+- [ ] **H-017: Modelo especializado en la primera vela de cada hora (derivada de H-016)**
+  - **Origen:** EXP-012 (H-016) reveló que el AUC se degrada progresivamente dentro de la hora: posición :00 → AUC 0.534, :15 → 0.529, :30 → 0.521, :45 → 0.511. La señal es 2.3× más fuerte en la primera vela que en la última. H-017 explota exclusivamente este hallazgo.
+  - **Idea:** Entrenar un modelo usando **únicamente los datos de la posición :00** (primera vela de cada hora) para predecir la dirección de ese período de 15 minutos. Al eliminar las 3 velas restantes, el modelo aprende con datos más limpios y homogéneos — todas las muestras comparten el mismo contexto (features horarias recién actualizadas, sin información obsoleta).
+  - **Hipótesis central:** El modelo entrenado solo con posición :00 tendrá mayor AUC que el modelo general de H-016 en esa misma posición (0.534), porque:
+    1. El dataset es homogéneo — todas las muestras tienen el mismo nivel de frescura de la información horaria
+    2. El modelo no necesita aprender a discriminar entre posiciones (no se confunde mezclando :00 con :45)
+    3. Con ~8.760 muestras exclusivamente de :00 (365 días), el ratio features/muestras mejora respecto al dataset completo 15m
+  - **Justificación teórica:**
+    - La señal detectada en H-016 proviene del contexto horario recién actualizado al inicio de cada hora. Al entrenar con datos mixtos (las 4 posiciones), el modelo aprende una media que diluye la señal. Un modelo especializado solo en :00 puede capturar patrones específicos de ese momento: la primera reacción del mercado tras el cierre de la vela horaria.
+    - En trading, este fenómeno se conoce como **"opening range breakout"** — el movimiento en los primeros minutos de un período suele ser más predecible que los intermedios porque incorpora la información acumulada del período anterior.
+    - La posición :00 es el único momento donde el modelo tiene información horaria completamente sincronizada con el timestamp. Es el único punto donde la señal horaria y la señal de 15m coinciden perfectamente en el tiempo.
+  - **Dataset:**
+    - Filtrar el dataset de H-016 para usar solo filas con `intra_hour_position == 0.0` (posición :00)
+    - ~8.760 muestras (1 por hora × 365 días) — misma cantidad que el dataset horario
+    - Target: `1` si `close[:00+15m] > close[:00]`, `0` si no
+    - Target distribution esperada: ~50/50 (confirmar)
+  - **Features (las mismas que Config B de H-016):**
+    - **Bloque A (18 features horarias):** retornos 1h/4h/12h/24h, volatilidad, volumen ratio, regime HMM, lags 1-6
+    - **Bloque B (micro 15m, sin intra_hour_position ni intra_hour_ret):** ret_15m_lag1..lag4, vol_15m_ratio, taker_ratio_15m
+    - Total: 24 features (se elimina `intra_hour_position` = siempre 0.0, e `intra_hour_ret` = siempre ~0 al inicio de hora)
+  - **Validación:**
+    - Walk-forward: 240 muestras train (~10 días de posiciones :00) / 168 muestras test (~7 días) / step 168
+    - ~25 folds (menos que H-016 por tener 1/4 de los datos)
+    - Comparar vs H-016 posición :00 (AUC 0.534) — ¿el modelo especializado supera al general en este slot?
+  - **Configuraciones:**
+    - Config A: 18 features horarias solas (sin contexto 15m) — ¿toda la señal viene del contexto 1h?
+    - Config B: 18 horarias + 6 micro 15m = 24 features (modelo completo)
+    - Config C: Solo 4 retornos lag 15m — ¿la autocorrelación de 15m sola es suficiente?
+  - **Análisis adicional:**
+    - Si AUC > 0.53: calcular edge teórico vs precio Polymarket (si disponible) o vs 50% base
+    - Estimar P&L con Kelly fraccionario (f=0.25) asumiendo fee de Polymarket ~2%
+    - ¿Cuántas horas al día daría señal si aplicamos filtro de confianza (P > 55%)?
+    - Curva de calibración: ¿las probabilidades predichas son realistas?
+  - **Criterio de éxito:** AUC > 0.55 en walk-forward (superar umbral original del proyecto). Si AUC > 0.53 pero < 0.55: señal débil pero real, explorar con datos de Polymarket 15m reales.
+  - **Criterio de rechazo:** AUC ≤ 0.52 — la especialización no aporta sobre el modelo general.
+  - **Riesgo principal:** Con solo ~8.760 muestras y walk-forward, cada fold de test tiene ~168 muestras → SE ≈ 3.9%. Resultado menos robusto estadísticamente que H-016 (que tenía 34K muestras).
+  - **Coste de implementación:** Muy bajo — reutilizar exactamente el script de H-016, filtrar por posición :00 y reentrenar.
+  - **Prioridad:** Muy alta — es la hipótesis con mayor potencial real de todo el proyecto hasta ahora
+  - **Estado:** ⏳ Pendiente
+
 ## Refutadas
 
 - [x] **H-000: Indicadores técnicos estándar predicen BTC 1h** → ❌ EXP-001
