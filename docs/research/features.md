@@ -100,6 +100,8 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | intra_hour_position | Micro 15m | 012 | 0.7% (Config B) | ❌ | H-016. Posición dentro de hora (0/0.25/0.5/0.75). Casi sin uso. |
 | intra_hour_ret | Micro 15m | 012 | 4.6% (Config B) | ⏳ | H-016. Retorno acumulado desde inicio de hora (usando close[t-1]). |
 
+| rolling_zscore_168h (all 18 features) | Normalización | 014 | N/A | ❌ | H-020. Rolling z-score (168h ventana, clip ±5) sobre las 18 features seleccionadas. LogReg AUC +0.005, LightGBM AUC -0.006 vs raw. Delta dentro del ruido. La normalización no es el problema. |
+
 ## Features pendientes de evaluar
 
 | Feature candidata | Categoría | Hipótesis | Estado |

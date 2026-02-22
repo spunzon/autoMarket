@@ -352,20 +352,12 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Prioridad:** Media-alta — bajo coste, datos históricos disponibles inmediatamente
   - **Estado:** ⏳ Pendiente
 
-- [ ] **H-020: Log-returns + rolling z-score (normalización correcta para series no-estacionarias)**
+- [x] **H-020: Log-returns + rolling z-score (normalización correcta para series no-estacionarias)** → ❌ EXP-014
   - **Origen:** Literatura (López de Prado, múltiples estudios 2023-2025) indica que usar retornos simples en lugar de log-returns y normalización global en lugar de rolling puede sesgar los modelos y ocultar señal real.
-  - **Idea:** Todos los experimentos anteriores (EXP-001 a EXP-013) usaron retornos simples `(close_t - close_{t-1}) / close_{t-1}` y sin normalización rolling. Esta hipótesis plantea que el cambio a log-returns `log(close_t / close_{t-1})` y rolling z-score como normalización puede mejorar la señal — no porque cree nueva información, sino porque elimina sesgos estadísticos que pueden enmascarar la señal existente.
-  - **Justificación técnica:**
-    - Log-returns son aditivos en el tiempo (retorno de 2h = suma de retornos de dos 1h), mientras retornos simples no lo son
-    - Log-returns son más simétricos (una subida del 10% y una bajada del 10% tienen el mismo módulo en log, no en simple)
-    - Rolling z-score adapta la normalización al régimen actual: en períodos de alta volatilidad, normaliza por esa volatilidad; en períodos tranquilos, por la suya
-    - Literatura: lag-1 explica ~44% de importancia, lag-2 ~34%, lag-3 ~22% — decaída exponencial. Si estamos capturando los lags con la escala incorrecta, podemos estar subestimando su señal.
-  - **Experimento:** Re-ejecutar EXP-008 (mejor configuración, 365 días, 49 folds) con:
-    - Log-returns en lugar de retornos simples para todas las features de retorno
-    - Rolling z-score (ventana 168h) para normalización de features continuas
-    - Comparar directamente vs EXP-008 (0.507 acc, 0.513 AUC)
-  - **Prioridad:** Media — bajo coste, pero es una mejora metodológica que valida o invalida todos los experimentos anteriores
-  - **Estado:** ⏳ Pendiente
+  - **Idea:** Todos los experimentos anteriores usarían retornos simples y normalización global. Cambiar a log-returns + rolling z-score puede mejorar la señal.
+  - **HALLAZGO DE AUDITORÍA:** El pipeline **YA usa log-returns** (`np.log(current/past)` en `price.py:71`) desde el primer experimento. La premisa de la hipótesis era incorrecta. Solo se probó el efecto de rolling z-score (ventana 168h, clip ±5) vs normalización actual (StandardScaler global para LogReg, nada para LightGBM).
+  - **Resultado EXP-014:** Rolling z-score → LogReg AUC 0.516 (+0.005 vs raw 0.511), LightGBM AUC 0.507 (-0.006 vs raw 0.513). Delta dentro del ruido (per-fold std ~0.045). Ningún modelo supera 0.52 AUC. La normalización funciona técnicamente (centra features, reduce skewness) pero no aporta señal nueva. LightGBM es invariante a normalización (tree-based). LogReg mejora calibración ligeramente (Brier -0.004) pero no discriminación.
+  - **Estado:** ❌ Refutada — premisa incorrecta (ya se usaban log-returns) y rolling z-score no mejora predicción
 
 - [ ] **H-021: Arbitraje de latencia en Polymarket 15m (estrategia sin predicción)**
   - **Origen:** El hallazgo más importante del documento externo. Los bots más rentables de Polymarket NO predicen dirección — explotan el retraso entre el movimiento de precio en Binance y la actualización de precios en Polymarket. Un bot documentado convirtió $313 en $414,000 en un mes con tasa de éxito del 98%.
@@ -438,3 +430,6 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
 
 - [x] **H-017: Modelo especializado en primera vela de cada hora** → ❌ EXP-013
   - 8,590 muestras (posición :00 only, 365d). 3 configs: A (18 hourly), B (24 full), C (4 ret lags 15m). Best AUC 0.526 (Config C + LogReg, 49 folds) — por debajo del baseline H-016 :00 (AUC 0.534). La especialización pierde 3/4 de los datos de entrenamiento sin ganar suficiente homogeneidad. La señal viene de autocorrelación 15m, no de "opening range".
+
+- [x] **H-020: Rolling z-score normalization** → ❌ EXP-014
+  - Premisa incorrecta: el pipeline ya usaba log-returns, no retornos simples. Solo se probó rolling z-score (168h) vs normalización global. LogReg AUC 0.516 (+0.005), LightGBM AUC 0.507 (-0.006) — ambos dentro del ruido. La normalización no es el problema.

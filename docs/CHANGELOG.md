@@ -6,6 +6,18 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-22
 
+### research: H-020 — Rolling Z-score Normalization (EXP-014)
+
+- **Auditoría crítica:** El pipeline YA usa log-returns (`np.log(current/past)` en `price.py:71`) desde EXP-001. La hipótesis H-020 asumía retornos simples — premisa incorrecta. Solo se probó rolling z-score.
+- **EXP-014:** Rolling z-score (ventana 168h, clip ±5) aplicado a las 18 features del set seleccionado. Walk-forward 49 folds, 8,585 muestras, 365 días.
+  - **raw_baseline:** LogReg 50.8%/0.511 AUC, LightGBM 50.7%/0.513 AUC (reproduce EXP-008).
+  - **rolling_zscore:** LogReg 50.9%/0.516 AUC (+0.005), LightGBM 50.4%/0.507 AUC (-0.006).
+  - Delta dentro del ruido (per-fold std ~0.045). Ningún modelo supera 0.52 AUC.
+- **Distribución:** La normalización funciona técnicamente (centra features, reduce skewness — regime_transition_prob de -14.7 a 0.94) pero no aporta señal nueva.
+- **Feature importance:** Sin cambios significativos entre raw y z-score (max delta 0.009).
+- **Conclusión:** H-020 **REFUTADA**. El problema no es la escala/normalización. LightGBM invariante a normalización (tree-based). LogReg mejora calibración ligeramente pero no discriminación.
+- **Script:** `scripts/train_h020_log_returns.py`
+
 ### research: H-017 — Specialized Hour-Open Model (EXP-013)
 
 - **EXP-013:** Modelo entrenado exclusivamente con datos de posición :00 (primera vela de cada hora) para predecir dirección 15m. Derivado de H-016 (EXP-012) que encontró AUC 0.534 en :00.

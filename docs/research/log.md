@@ -645,3 +645,55 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
   - **Implicación fundamental:** La señal en posición :00 en H-016 no proviene de un "patrón específico de opening range" que un modelo especializado pueda capturar mejor. Proviene de la autocorrelación débil de retornos 15m, que existe en las 4 posiciones pero es ligeramente más fuerte al inicio de hora.
   - **Config C + LogReg es el mejor modelo 15m encontrado** (AUC 0.526), pero es inferior al H-016 evaluado en :00 (0.534). La ruta más prometedora sería mejorar H-016, no especializarlo.
 - **Script:** `scripts/train_h017_hour_open.py`
+
+---
+
+## EXP-014 — Rolling Z-score Normalization (H-020)
+- **Fecha:** 2026-02-22
+- **Hipótesis:** H-020 — Log-returns + rolling z-score mejoran la señal al usar representación estadísticamente más correcta para series no-estacionarias.
+- **HALLAZGO CRÍTICO DE AUDITORÍA:** El pipeline YA usa log-returns (`np.log(current/past)` en `price.py:71`). La hipótesis H-020 asumía retornos simples `(close-prev)/prev` — esto era **INCORRECTO**. Los retornos ya eran log-returns desde el primer experimento. Este experimento prueba exclusivamente el efecto de la **normalización rolling z-score** vs el enfoque actual (StandardScaler global para LogReg, sin normalización para LightGBM).
+- **Setup:**
+  - Modelos: LogReg (StandardScaler) + LightGBM (n_estimators=200, lr=0.05, num_leaves=31, max_depth=6)
+  - Features: Las 18 seleccionadas en EXP-005 (12 pipeline + 6 lagged returns)
+  - Datos: **8,585 muestras** etiquetadas, BTCUSDT 1h, ~358 días (2025-03-01 → 2026-02-22)
+  - Validación: Walk-forward, **49 folds** (240h train / 168h test / 168h step, min_train=336)
+  - Target: 4,303 up (50.1%) / 4,282 down (49.9%)
+  - **Rolling z-score:** ventana 168h (7 días), clip ±5.0, solo datos pasados (sin look-ahead)
+  - Dos configuraciones: raw_baseline (reproducir EXP-008) vs rolling_zscore
+- **Resultado:**
+  | Config | Modelo | Accuracy | ROC-AUC | Brier | Log Loss | Folds |
+  |--------|--------|----------|---------|-------|----------|-------|
+  | raw_baseline | LogReg | 50.8% | 0.511 | 0.2735 | 0.775 | 49 |
+  | raw_baseline | LightGBM | 50.7% | 0.513 | 0.3151 | 0.894 | 49 |
+  | rolling_zscore | LogReg | 50.9% | 0.516 | 0.2692 | 0.742 | 49 |
+  | rolling_zscore | LightGBM | 50.4% | 0.507 | 0.3174 | 0.900 | 49 |
+  | **EXP-008 baseline** | **LightGBM** | **50.7%** | **0.513** | **0.315** | **0.894** | **49** |
+- **Delta vs raw baseline:**
+  - LogReg: acc +0.0pp, AUC +0.005, Brier -0.004 (mejora marginal)
+  - LightGBM: acc -0.3pp, AUC -0.006, Brier +0.002 (empeora marginal)
+- **Distribución de features (raw → z-score):**
+  - La normalización funciona correctamente: mean → ~0, std → ~1 para todas las features
+  - Skewness se reduce en features con distribución asimétrica (trades_per_minute: 3.64→1.82, volatility_1h: 6.16→1.73)
+  - regime_transition_prob: skewness -14.7→0.94 (la más beneficiada por la normalización)
+- **Feature importance (LightGBM, delta raw vs z-score):**
+  - Sin cambios significativos en ranking ni magnitud (max delta = 0.009 para buy_sell_ratio y volume_ratio_1h)
+  - La normalización no revela features ocultas ni cambia la estructura de importancia
+- **Per-fold stability (AUC std):**
+  - raw LogReg: std=0.046, raw LightGBM: std=0.045
+  - zscore LogReg: std=0.047, zscore LightGBM: std=0.043
+  - Sin cambio en estabilidad entre folds
+- **Observaciones clave:**
+  1. **Baseline reproducido:** raw_baseline coincide exactamente con EXP-008 (LogReg 0.511 AUC, LightGBM 0.513 AUC).
+  2. **Rolling z-score no mejora el modelo.** El delta es ±0.005 AUC — dentro del ruido (per-fold std ~0.045).
+  3. **LogReg se beneficia ligeramente** (mejor calibración: Brier 0.269 vs 0.274, LogLoss 0.742 vs 0.775). Pero la mejora en AUC (+0.005) no es significativa.
+  4. **LightGBM empeora ligeramente** (-0.006 AUC). LightGBM es invariante a transformaciones monotónicas de features — la normalización solo añade ruido de la ventana rolling.
+  5. **La normalización funciona técnicamente** (centra features, reduce skewness) pero no aporta señal predictiva nueva. El problema no es la escala de los datos — es que la señal simplemente no existe.
+  6. **Ningún modelo supera 0.52 AUC** — lejos del threshold 0.53.
+- **Conclusiones:**
+  - **H-020 REFUTADA.**
+  - **Premisa incorrecta:** La hipótesis asumía retornos simples, pero el pipeline ya usaba log-returns. Solo se probó rolling z-score vs normalización global.
+  - **Rolling z-score no mejora la predicción BTC 1h.** La señal marginal del modelo (~0.51 AUC) es invariante al método de normalización.
+  - **Implicación:** El problema no es la representación de los datos (log-returns + normalización). El mercado BTC/USDT horario es eficiente respecto a las features técnicas evaluadas. La señal predictiva, si existe, no está en la escala ni en la normalización — está en la información misma (o en su ausencia).
+  - **LightGBM es robusto a normalización:** Como usa decision trees (split-based), la normalización no debería importar. El resultado confirma esto.
+  - **LogReg se beneficia ligeramente de mejor calibración** pero no de mejor discriminación (AUC ≈ constante).
+- **Script:** `scripts/train_h020_log_returns.py`
