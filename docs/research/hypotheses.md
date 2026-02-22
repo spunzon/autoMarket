@@ -23,13 +23,12 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - Estado: ❌ — Todas las features de funding con importancia 0 en LightGBM. Sin señal.
   - Implementación: Extendido `src/features/volume.py` con 4 features adicionales
 
-- [ ] **H-003: Order flow imbalance en ventana corta**
+- [x] **H-003: Order flow imbalance en ventana corta** → ❌ EXP-007
   - Idea: Ratio agresivo compra/venta en ventanas de 5-15min predice dirección inmediata
   - Justificación: Mide presión real de mercado, no indicadores derivados
-  - Dependencia: Binance tiene datos de trades agresivos en klines (taker_buy_volume ya lo tenemos)
-  - Nota: buy_sell_ratio (EXP-001) ya captura algo de esto y no funcionó a 1h. Probar ventanas más cortas.
-  - Prioridad: **Media**
-  - Estado: ⏳
+  - Resultado: 7 features OFI (ofi_5m/15m/30m/60m, momentum, extreme, volume_spike) desde 5m klines. Combined 25 features → LightGBM 51.8%/0.517 AUC (peor que baseline 52.7%/0.528). OFI solas → 50.0% (coin flip).
+  - Nota: Las features son activas (4-5% importancia) pero no aportan señal predictiva sobre las 18 features existentes. Order flow se incorpora instantáneamente al precio en crypto.
+  - Estado: ❌ Refutada
 
 - [x] **H-004: Open interest changes como señal** → ❌ EXP-003
   - Idea: Cambios bruscos en open interest de futuros preceden movimientos
@@ -87,6 +86,9 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
 
 - [x] **H-002: Funding rate divergence predice reversión** → ❌ EXP-002
   - 6 funding features (rate, zscore, ma, change, extreme, cumulative_3d). Todas con importancia 0.
+
+- [x] **H-003: Order flow imbalance en ventana corta** → ❌ EXP-007
+  - 7 features OFI (5m/15m/30m/60m, momentum, extreme, volume_spike). Combined 25 → 51.8%/0.517 AUC (peor que 52.7% baseline). OFI sola → 50.0%. Sin señal.
 
 - [ ] **H-011: Autocorrelación de retornos horarios** → ⏳ EXP-004 (re-run 180d)
   - Re-run con 4,320 klines: LogReg N=6 → 52.2% acc, AUC 0.531 (baseline 50.1%). Señal débil, inconclusa.

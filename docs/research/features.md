@@ -64,12 +64,19 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | sequence_returns_72h | Secuencia | 004 | Uniforme | ❌ | H-011. 50.7% / 49.3%. Sin señal |
 | r_lag_1..r_lag_6 (como features) | Lagged returns | 005 | 5.3-6.6% | 🧪 | H-009/H-011. Integrados como features en set seleccionado. Contribuyen señal complementaria. |
 | selected_18_features | Meta/combinación | 005/006 | — | 🧪 | H-009. 12 pipeline + 6 lags. 50.9% LogReg (720h), **52.7% LightGBM (240h)**. Mejor que 68-feature baseline. |
+| ofi_5m | Microestructura | 007 | 4.5% (combined) | ❌ | H-003. taker_buy/total últimos 5min. Activa pero sin edge. |
+| ofi_15m | Microestructura | 007 | 3.9% (combined) | ❌ | H-003. Promedio 15min. Sin señal adicional. |
+| ofi_30m | Microestructura | 007 | 4.4% (combined) | ❌ | H-003. Promedio 30min. Sin señal adicional. |
+| ofi_60m | Microestructura | 007 | 0.0% (combined) | ❌ | H-003. Hora completa = buy_sell_ratio existente. Redundante. |
+| ofi_momentum | Microestructura | 007 | 4.2% (combined) | ❌ | H-003. ofi_15m - ofi_60m. Sin señal adicional. |
+| ofi_extreme | Microestructura | 007 | 0.1% (combined) | ❌ | H-003. Binaria (ofi_5m >0.7 o <0.3). Casi sin uso. |
+| volume_spike | Microestructura | 007 | 4.5% (combined) | ❌ | H-003. Vol última vela / media 12 velas. Sin señal adicional. |
 
 ## Features pendientes de evaluar
 
 | Feature candidata | Categoría | Hipótesis | Estado |
 |-------------------|-----------|-----------|--------|
-| Order flow imbalance | Microestructura | H-003 | ⏳ |
+| Order flow imbalance (7 features) | Microestructura | H-003 | ❌ Probado (EXP-007). Sin señal. |
 | Feature selection (top 18) | Meta | H-009 | ✅ Probado (EXP-005/006). Mejora marginal. |
 | Ensemble models | Modelo | H-008 | ⏳ |
 | Shorter train window (240h) | Parámetro | H-009 | ✅ Probado (EXP-006). LightGBM +1.9pp con 240h. |

@@ -6,6 +6,15 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-22
 
+### research: H-003 — Order Flow Imbalance (EXP-007)
+
+- **EXP-007:** 7 OFI features (ofi_5m/15m/30m/60m, momentum, extreme, volume_spike) from 5m klines taker_buy_volume.
+  - Combined 25 features (18 pipeline + 7 OFI): LightGBM 51.8% acc, 0.517 AUC — **worse than baseline** (52.7%/0.528)
+  - OFI-only (7 features): LightGBM 50.0% acc, 0.503 AUC — coin flip, no standalone signal
+  - OFI features are active in the model (4-5% importance each) but don't add predictive signal beyond existing features
+- **Conclusión:** H-003 **REFUTADA**. Order flow imbalance at short windows (5-30min) does not predict BTC 1h direction. Taker buy/sell ratio reflects past pressure, doesn't predict the next hour in crypto.
+- **Script:** `scripts/train_h003_order_flow.py`
+
 ### research: H-009 — Feature Selection + Short Training Window (EXP-005/006)
 
 - **EXP-005 (Parte A):** Feature selection agresivo — 18 features seleccionadas (12 pipeline + 6 lagged returns) vs 68 originales.

@@ -246,3 +246,56 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
   - **No cruza umbral de 53% accuracy ni 0.55 AUC** — mejora insuficiente para edge tradeable
 - **Script:** `scripts/train_h009_feature_selection.py`
 - **Siguiente:** Considerar H-008 (ensemble), o probar regularización más fuerte (L1/L2 en LogReg, mayor min_child_samples en LightGBM). La señal parece genuina pero débil — puede necesitar más datos (>6 meses) o features de mayor resolución temporal.
+
+---
+
+## EXP-007 — Order Flow Imbalance (H-003)
+- **Fecha:** 2026-02-22
+- **Hipótesis:** H-003 — Order flow imbalance en ventanas cortas (5-30 min) predice dirección BTC 1h
+- **Setup:**
+  - Modelos: LogReg (StandardScaler) + LightGBM (n_estimators=200, lr=0.05, num_leaves=31, max_depth=6)
+  - Features OFI nuevas (7): `ofi_5m`, `ofi_15m`, `ofi_30m`, `ofi_60m`, `ofi_momentum`, `ofi_extreme`, `volume_spike`
+  - Calculadas desde `raw_klines` BTCUSDT 5m (51,852 velas, taker_buy_volume)
+  - `ofi_Xm` = taker_buy_volume / total_volume promediado sobre últimas X minutos antes del timestamp horario
+  - `ofi_momentum` = ofi_15m - ofi_60m (presión reciente vs hora)
+  - `ofi_extreme` = 1 si ofi_5m > 0.7 o < 0.3, 0 en caso contrario
+  - `volume_spike` = volumen última vela 5m / volumen medio 12 velas 5m
+  - Datos: 4,146 muestras etiquetadas, 180 días (2025-09-02 → 2026-02-22)
+  - Validación: Walk-forward, **22 folds** (240h train / 168h test / 168h step, min_train=336)
+  - Target: 2,072 up (50.0%) / 2,074 down (50.0%)
+  - Tres configuraciones: (1) Pipeline 18 features solas (reproducir baseline), (2) Combinadas 25 = 18 + 7 OFI, (3) OFI solas (7 features)
+- **Resultado:**
+  | Config | Modelo | Accuracy | ROC-AUC | Brier | Log Loss |
+  |--------|--------|----------|---------|-------|----------|
+  | Pipeline 18 (baseline) | LogReg | 51.1% | 0.512 | 0.273 | 0.767 |
+  | **Pipeline 18 (baseline)** | **LightGBM** | **52.7%** | **0.528** | 0.311 | 0.893 |
+  | Combined 25 (18+7 OFI) | LogReg | 50.8% | 0.517 | 0.277 | 0.781 |
+  | Combined 25 (18+7 OFI) | LightGBM | 51.8% | 0.517 | 0.317 | 0.908 |
+  | OFI-only (7) | LogReg | 51.1% | 0.512 | 0.255 | 0.704 |
+  | OFI-only (7) | LightGBM | 50.0% | 0.503 | 0.307 | 0.854 |
+- **Feature importance (Combined 25, LightGBM):**
+  - `r_lag_2`: 5.2%, `volume_ratio_4h`: 5.1%, `regime_transition_prob`: 5.0%, `r_lag_6`: 5.0%
+  - OFI features en rango medio: `ofi_5m`: 4.5%, `volume_spike`: 4.5%, `ofi_30m`: 4.4%, `ofi_momentum`: 4.2%, `ofi_15m`: 3.9%
+  - `ofi_extreme`: 0.1%, `ofi_60m`: 0.0% — casi sin uso
+- **Feature importance (OFI-only 7, LightGBM):**
+  - `volume_spike`: 18.2%, `ofi_5m`: 17.6%, `ofi_30m`: 17.2%, `ofi_momentum`: 16.4%, `ofi_15m`: 15.7%, `ofi_60m`: 14.7%
+  - `ofi_extreme`: 0.2% — señal binaria casi inútil
+- **OFI Feature Statistics:**
+  - `ofi_5m`: mean=0.484, std=0.165 (alta varianza, rango 0.04–0.94)
+  - `ofi_60m`: mean=0.482, std=0.084 (se suaviza con ventana más larga)
+  - `ofi_momentum`: mean≈0, std=0.102 (centrada, como se esperaba)
+  - `ofi_extreme`: solo 24.6% de las horas tienen OFI extremo
+  - `volume_spike`: mean=0.94, std=0.64 (la última vela es frecuentemente menor al promedio)
+- **Observaciones clave:**
+  1. **Baseline reproducido exactamente:** Pipeline 18 + LightGBM 240h → 52.7% acc, 0.528 AUC (idéntico a EXP-006)
+  2. **OFI NO mejora el modelo combinado:** 25 features (18+7 OFI) → LightGBM 51.8% (-0.9pp), AUC 0.517 (-0.011). Las 7 features extra diluyen la señal.
+  3. **OFI sola no tiene señal standalone:** 50.0% acc (coin flip), AUC 0.503 para LightGBM.
+  4. **LogReg con OFI-only:** 51.1% acc, AUC 0.512 — ligeramente mejor que azar pero sin edge real.
+  5. **ofi_extreme y ofi_60m son inútiles:** importancia ~0 en modelo combinado. La hora completa (60m) ya está capturada por `buy_sell_ratio` del pipeline existente.
+  6. **Las features OFI tienen importancia en el modelo combinado** (4-5% cada una) pero no mejoran la capacidad predictiva → el modelo las usa pero no aportan información nueva más allá de lo que ya capturan las 18 features seleccionadas.
+- **Conclusiones:**
+  - **H-003 REFUTADA:** El order flow imbalance en ventanas cortas (5-30 min) no predice dirección BTC 1h. Las features son activas (el modelo las usa) pero no aportan señal predictiva adicional sobre el baseline existente.
+  - **Consistente con EXP-001:** `buy_sell_ratio` (ratio taker_buy/total en 1h) ya fue evaluado y su importancia era media pero sin edge. Las versiones más granulares (5-30 min) tampoco aportan.
+  - **Interpretación:** El taker buy/sell ratio refleja presión de mercado pasada, no predice la siguiente hora. A diferencia de mercados con market makers lentos, en crypto el order flow se incorpora instantáneamente al precio.
+- **Script:** `scripts/train_h003_order_flow.py`
+- **Siguiente:** H-003 cerrada. Explorar H-008 (ensemble de modelos heterogéneos) o reconsiderar la granularidad del target (¿predecir 15min en vez de 1h?).
