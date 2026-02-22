@@ -193,6 +193,101 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Prioridad:** Media (solo tiene sentido si H-012 funciona)
   - **Estado:** 🔒 Bloqueada — H-012 refutada (EXP-009). Depende de H-013.
 
+- [ ] **H-015: Secuencia de velas 15m → predicción de dirección horaria (bottom-up)**
+  - **Idea:** Usar la secuencia completa de velas de 15 minutos de las últimas N horas como input para predecir si BTC cerrará al alza o a la baja en la próxima hora. En lugar de agregar las 15m en estadísticas (como hizo EXP-007 con las 5m), preservar la estructura temporal completa de la secuencia.
+  - **Motivación y diferencia con experimentos anteriores:**
+    - Una vela de 1h destruye información: una hora que termina plana puede haberlo hecho con un spike y reversión, con una caída y rebote, o moviendose de lado. Las 4 velas de 15m que la componen revelan cuál fue el patrón real.
+    - EXP-007 usó estadísticas de 5m (medias de OFI, ratios de volumen) — eso es comprimir las velas en un solo número. H-015 usa la secuencia completa de velas 15m como input multidimensional, preservando el orden temporal.
+    - H-011 probó autocorrelación de retornos horarios (1 dimensión por timestep). H-015 usa velas completas de 15m (múltiples dimensiones por timestep: OHLCV + taker), capturando microestructura intradía que no existe en la serie horaria.
+    - El timeframe de 15m está disponible directamente en Binance y es un múltiplo exacto de 1h (4 velas = 1 hora), lo que facilita la alineación temporal.
+  - **Datos necesarios:**
+    - Capturar `BTCUSDT` interval `15m` desde Binance — 365 días × 24h × 4 velas = **35,040 velas**
+    - Almacenar en `raw_klines` (misma tabla, `interval='15m'`)
+    - Backfill completo antes de ejecutar el experimento
+    - Campos relevantes por vela: `open`, `high`, `low`, `close`, `volume`, `taker_buy_volume`
+  - **Features por vela 15m (dimensiones del input secuencial):**
+    - `ret_15m`: retorno porcentual `(close - open) / open`
+    - `range_15m`: rango relativo `(high - low) / open` (volatilidad intravela)
+    - `body_ratio_15m`: `(close - open) / (high - low)` — dirección e intensidad del movimiento (positivo = alcista, negativo = bajista)
+    - `upper_wick_15m`: `(high - max(open, close)) / (high - low)` — presión vendedora superior
+    - `lower_wick_15m`: `(min(open, close) - low) / (high - low)` — presión compradora inferior
+    - `volume_ratio_15m`: volumen de esta vela / volumen medio de las últimas 8 velas 15m
+    - `taker_buy_ratio_15m`: `taker_buy_volume / volume` (presión de compra agresiva)
+  - **Ventanas de secuencia a probar:**
+    - N=4: últimas 4 velas 15m = 1 hora de historia (16 dimensiones si flat, 4×7=28 si preservamos estructura)
+    - N=8: 2 horas de historia (56 features si flat)
+    - N=16: 4 horas de historia (112 features si flat)
+    - N=32: 8 horas de historia (224 features si flat)
+  - **Modelos a probar:**
+    - **Flat input + LightGBM/LogReg**: aplanar la secuencia en un vector (N×7 features), tratar como tabular. Simple, baseline sólido. Si LightGBM supera a LogReg aquí (a diferencia de H-011), indicaría no-linealidad real en la estructura de la secuencia.
+    - **LSTM (si PyTorch disponible)**: input secuencial preservando el orden temporal. Solo justificado si el flat + LightGBM muestra señal — no introducir complejidad sin evidencia previa.
+  - **Validación:**
+    - Walk-forward: 240h train / 168h test / step 168h, ~49 folds
+    - Target: `1` si `close_{t+1h} > close_t`, `0` si no (mismo target que todos los experimentos anteriores)
+    - Comparar vs EXP-008 baseline (50.7% acc, 0.513 AUC)
+  - **Análisis adicional propuesto:**
+    - ¿Qué posiciones en la secuencia tienen mayor importancia? (¿importan más las últimas 15m o las de hace 2 horas?)
+    - ¿Hay patrones de velas de 15m (ej: 3 velas alcistas seguidas) que correlacionen con el target?
+    - Comparar con H-011 (retornos horarios): ¿añade información la granularidad de 15m sobre los retornos 1h?
+  - **Implementación:**
+    - Nuevo script: `apps/ml/scripts/train_h015_mtf_15m_to_1h.py`
+    - Modificar collector para capturar interval `15m` si no está configurado
+    - Backfill 365 días de 15m antes de ejecutar
+  - **Criterio de éxito:** AUC > 0.53 con flat+LightGBM en 49 folds
+  - **Criterio de rechazo:** AUC < 0.52 — la microestructura de 15m no aporta información predictiva para 1h
+  - **Prioridad:** Alta — datos accesibles, potencial de capturar información que la vela horaria destruye
+  - **Estado:** ⏳ Pendiente (requiere backfill 15m primero)
+
+- [ ] **H-016: Features horarias → predicción de dirección en 15 minutos (top-down, Polymarket 15m)**
+  - **Idea:** Usar las features del modelo horario (tendencia, régimen, volumen, retornos 1h) como contexto para predecir si BTC subirá o bajará en los próximos **15 minutos**. Cambiar el target de predicción de 1h a 15m abre la posibilidad de operar en los **mercados de predicción de 15 minutos de Polymarket**, que actualmente no estamos aprovechando.
+  - **Por qué esta hipótesis es estratégicamente diferente a todas las anteriores:**
+    - Todos los experimentos (EXP-001 a EXP-008) predicen la dirección de **1 hora**. Este experimento predice **15 minutos** — un problema fundamentalmente distinto.
+    - Polymarket ofrece contratos de 15 minutos para BTC (además de los horarios). Si encontramos edge en 15m, tenemos **4 oportunidades de trading por hora** en lugar de 1.
+    - Los movimientos de 15m pueden ser más predecibles en el contexto de la tendencia horaria: si el mercado está en tendencia alcista 1h, la probabilidad de que los próximos 15m sean alcistas puede ser mayor.
+    - Los mercados de predicción de 15m en Polymarket tienen menos liquidez y participantes sofisticados que los horarios — potencialmente menos eficientes y con más edge disponible.
+  - **Datos necesarios:**
+    - Los mismos 35,040 velas de 15m que H-015 (compartido, un solo backfill sirve para ambas hipótesis)
+    - El target cambia: `1` si `close_{t+15m} > close_t`, `0` si no
+    - Sincronización temporal: alinear las features 1h con los timestamps 15m (interpolar o usar el último valor 1h disponible antes de cada timestamp 15m)
+    - **Captura de contratos Polymarket 15m**: verificar si la API de Polymarket tiene series de 15m (serie diferente a `series_id=10114` que es horaria). Investigar y añadir al collector si existe.
+  - **Features de input (contexto horario + microestructura 15m):**
+    - **Bloque A — Features 1h (contexto macro):** las 18 features seleccionadas en EXP-005 (retornos 1h/4h/12h/24h, volatilidad, volumen ratio, regime HMM, lags) — proporcionan el contexto de tendencia horaria
+    - **Bloque B — Features 15m (contexto micro):** para cada timestamp 15m, características de las últimas 4 velas 15m:
+      - `ret_15m_t-1`, `ret_15m_t-2`, `ret_15m_t-3`, `ret_15m_t-4`: retornos de los últimos 4 períodos de 15m
+      - `vol_15m_ratio`: volumen actual 15m / media 8 velas 15m
+      - `taker_ratio_15m`: taker_buy / total_volume en última vela 15m
+      - `intra_hour_position`: qué fracción de la hora actual ha transcurrido (0.0, 0.25, 0.5, 0.75)
+      - `intra_hour_ret`: retorno acumulado desde inicio de la hora actual
+    - **Bloque C — Polymarket 15m (si disponible):** precio YES del contrato Polymarket 15m activo como señal de mercado de predicción
+  - **Configuraciones a probar:**
+    - Config A: Solo Bloque B (features 15m puras) — ¿tiene señal el contexto 15m solo?
+    - Config B: Bloque A + Bloque B (contexto 1h + micro 15m) — ¿mejora añadir el contexto macro?
+    - Config C: Bloque A + B + C (si Polymarket 15m disponible) — ¿es el precio Polymarket la señal más informativa?
+  - **Validación (diferente a los experimentos anteriores):**
+    - Ahora hay 4 predicciones por hora → ~4× más muestras: ~35,000 puntos vs ~8,500 en 1h
+    - Walk-forward: mantener la misma lógica temporal pero con step de 672 períodos de 15m (= 7 días)
+    - Cuidado con la autocorrelación: predicciones de 15m consecutivas son más correlacionadas que las horarias → SE menor pero también se infla el N de muestras aparente
+    - Comparar AUC vs un baseline de 50%/0.500 (el target 15m es más ruidoso que el horario)
+  - **Análisis específico para Polymarket:**
+    - Si el modelo alcanza AUC > 0.53 en 15m, calcular el edge teórico vs precio Polymarket 15m
+    - Estimar cuántos contratos por día habría para operar (frecuencia de señal con P > 55%)
+    - Calcular P&L hipotético con Kelly fraccionario (1/4 Kelly, bankroll constante)
+  - **Implementación:**
+    - Nuevo script: `apps/ml/scripts/train_h016_mtf_1h_to_15m.py`
+    - Modificar `collector.py` para capturar `BTCUSDT 15m`
+    - Investigar y añadir captura de contratos Polymarket 15m a `collector.py`
+    - Nuevo endpoint en ml-api: `GET /api/v1/predict/15m` (cuando el modelo tenga edge real)
+  - **Criterio de éxito:** AUC > 0.53 en walk-forward. Edge > 2% sobre precios Polymarket 15m.
+  - **Criterio de rechazo:** AUC < 0.52 — el contexto horario no mejora la predicción de 15m.
+  - **Por qué puede tener más señal que los experimentos 1h:**
+    - Los movimientos de 15m dentro de una hora tienen mayor continuidad que los movimientos entre horas distintas
+    - El contexto de tendencia horaria puede actuar como "prior" que sesga la probabilidad base de la siguiente vela 15m
+    - Menos capital institucional opera en el timeframe de 15m (más ruido explotable)
+    - Los mercados Polymarket de 15m son menos líquidos → mayor spread → mayor tolerancia al error del modelo
+  - **Riesgo principal:** El target de 15m es mucho más ruidoso que el de 1h (más reversión a la media intradía). Puede que ningún contexto sea suficiente para predecir 15m con edge.
+  - **Prioridad:** Muy alta — si funciona, es la hipótesis con aplicación práctica más directa de todo el proyecto
+  - **Estado:** ⏳ Pendiente (requiere backfill 15m + investigar Polymarket 15m API)
+
 ## Refutadas
 
 - [x] **H-000: Indicadores técnicos estándar predicen BTC 1h** → ❌ EXP-001
