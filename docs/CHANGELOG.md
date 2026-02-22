@@ -6,6 +6,15 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-22
 
+### research: EXP-008 — Re-run best model with 365d data
+
+- **EXP-008:** Re-run of EXP-006 (best result: LightGBM 240h, 52.7% acc, 0.528 AUC) with 365 days of data (~8,585 samples, 49 folds) instead of 180 days (4,146 samples, 22 folds).
+  - **LightGBM 240h: 50.7% acc, 0.513 AUC** — down from 52.7%/0.528 with 180d
+  - All four model/window combinations degraded toward 50%/0.500 (random)
+  - LogReg more stable (50.6-50.8%) vs LightGBM (49.9-50.7%)
+- **Conclusion:** The 52.7% signal from EXP-006 was **statistical noise** that doesn't survive with 2x the data. Technical indicators (even with feature selection + short window) contain **no predictive signal** for BTC 1h direction. The problem is fundamental, not a data quantity issue.
+- **Script:** `scripts/train_h009_feature_selection.py`
+
 ### research: H-003 — Order Flow Imbalance (EXP-007)
 
 - **EXP-007:** 7 OFI features (ofi_5m/15m/30m/60m, momentum, extreme, volume_spike) from 5m klines taker_buy_volume.

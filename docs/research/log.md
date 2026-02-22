@@ -299,3 +299,49 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
   - **Interpretación:** El taker buy/sell ratio refleja presión de mercado pasada, no predice la siguiente hora. A diferencia de mercados con market makers lentos, en crypto el order flow se incorpora instantáneamente al precio.
 - **Script:** `scripts/train_h003_order_flow.py`
 - **Siguiente:** H-003 cerrada. Explorar H-008 (ensemble de modelos heterogéneos) o reconsiderar la granularidad del target (¿predecir 15min en vez de 1h?).
+
+---
+
+## EXP-008 — Re-run EXP-006 con 365 días de datos
+- **Fecha:** 2026-02-22
+- **Hipótesis:** H-009 — Más datos (365d vs 180d) mejoran el mejor modelo encontrado (LightGBM + 18 features + 240h window)
+- **Motivación:** EXP-006 mostró LightGBM 240h como mejor combinación (52.7% acc, 0.528 AUC) con 180 días. Con el backfill extendido a ~358 días (~8,500 muestras), se busca validar si la señal es robusta con más datos y más folds.
+- **Setup:**
+  - Modelos: LogReg (StandardScaler) + LightGBM (n_estimators=200, lr=0.05, num_leaves=31, max_depth=6)
+  - Features: Las 18 seleccionadas en EXP-005 (12 pipeline + 6 lagged returns)
+  - Datos: **8,585 muestras** etiquetadas (de 8,592 total, 7 skipped), BTCUSDT 1h, ~358 días (2025-03-01 → 2026-02-22)
+  - Validación: Walk-forward, **49 folds** (test=168, step=168, min_train=336)
+  - Target: 4,303 up (50.1%) / 4,282 down (49.9%) — casi perfectamente balanceado
+  - Muestras de test totales: ~8,232 (49×168)
+  - SE ≈ 0.55% (vs 0.8% en EXP-006 con 22 folds)
+- **Resultado:**
+  | Modelo | Window | Accuracy | ROC-AUC | Brier | Log Loss | Folds |
+  |--------|--------|----------|---------|-------|----------|-------|
+  | LogReg | 240h | 50.8% | 0.511 | 0.274 | 0.775 | 49 |
+  | LightGBM | 240h | 50.7% | 0.513 | 0.315 | 0.894 | 49 |
+  | LogReg | 720h | 50.6% | 0.511 | 0.257 | 0.712 | 49 |
+  | LightGBM | 720h | 49.9% | 0.501 | 0.293 | 0.803 | 49 |
+- **Comparación directa vs EXP-006 (180d, 22 folds):**
+  | Modelo | Window | EXP-008 Acc | EXP-006 Acc | Delta | EXP-008 AUC | EXP-006 AUC | Delta |
+  |--------|--------|-------------|-------------|-------|-------------|-------------|-------|
+  | LogReg | 240h | 50.8% | 51.1% | -0.3pp | 0.511 | 0.512 | -0.001 |
+  | **LightGBM** | **240h** | **50.7%** | **52.7%** | **-2.0pp** | **0.513** | **0.528** | **-0.015** |
+  | LogReg | 720h | 50.6% | 50.9% | -0.3pp | 0.511 | 0.514 | -0.003 |
+  | LightGBM | 720h | 49.9% | 50.8% | -0.9pp | 0.501 | 0.508 | -0.007 |
+- **Feature importance (LightGBM, full 365d data):**
+  - `regime_transition_prob`: 6.4% (#1), `r_lag_6`: 6.1%, `r_lag_4`: 6.1%, `volume_ratio_1h`: 6.1%
+  - Importancia uniformemente distribuida (4.5%-6.4%) — sin feature dominante (consistente con EXP-005/006)
+- **Observaciones clave:**
+  1. **Todos los modelos empeoran con más datos.** El mejor resultado (LightGBM 240h) cae de 52.7% a 50.7% (-2.0pp accuracy) y de 0.528 a 0.513 AUC (-0.015).
+  2. **La convergencia es hacia el azar.** Con 49 folds y 8,232 muestras de test (SE ≈ 0.55%), los resultados están a ~1 SE de 50%/0.500 — estadísticamente indistinguibles de un coin flip.
+  3. **LightGBM 720h es exactamente random:** 49.9% acc, 0.501 AUC.
+  4. **La "señal" de EXP-006 era ruido.** El resultado de 52.7% con 22 folds estaba a ~2.7 SE del baseline (marginalmente significativo), pero con 49 folds el mismo modelo da 50.7%, confirmando que no había señal real.
+  5. **LogReg es más estable que LightGBM:** La caída es menor (-0.3pp vs -2.0pp), consistente con la observación de que LightGBM overfittea más con muestras pequeñas.
+  6. **Ventana corta (240h) ya no ayuda a LightGBM:** Con 180d la ventana corta daba +1.9pp, con 365d solo da +0.8pp — efecto se desvanece.
+  7. **Per-fold varianza:** LogReg 240h rango [41.7%–58.3%], LightGBM 240h rango [39.9%–61.3%]. Alta varianza entre folds en ambos modelos.
+- **Conclusiones:**
+  - **H-009 DEBILITADA:** La mejora marginal observada en EXP-006 (52.7%) no se sostiene con más datos. El feature selection + ventana corta no genera edge real.
+  - **Implicación fundamental:** Las 18 features seleccionadas (indicadores técnicos + lagged returns + regime) **no contienen señal predictiva** para BTC 1h direction. La débil señal aparente con 180d era un artefacto estadístico que desaparece con ~2x los datos.
+  - **Los indicadores técnicos clásicos están completamente arbitrados** en BTC/USDT horario. No importa cuántos datos se acumulen — la señal no existe.
+  - **Siguiente paso:** Abandonar la búsqueda de señal en features técnicas estándar. Explorar: (1) datos alternativos (on-chain, sentiment real-time), (2) granularidad diferente (5min, 4h), (3) conditional strategies (solo operar en regímenes específicos), o (4) replantear si el problema BTC 1h up/down es predecible con la información disponible.
+- **Script:** `scripts/train_h009_feature_selection.py`
