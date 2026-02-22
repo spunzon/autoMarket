@@ -45,6 +45,7 @@ infra/terraform/.terraform.lock.hcl
 
 # ML artifacts
 apps/ml/models/
+data/
 *.pkl
 *.joblib
 *.h5
