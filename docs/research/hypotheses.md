@@ -182,7 +182,7 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Prioridad:** Media (solo tiene sentido si H-012 funciona)
   - **Estado:** 🔒 Bloqueada — H-012 refutada (EXP-009) y H-013 refutada (EXP-010). Sin clasificador de régimen predictivo.
 
-- [ ] **H-015: Secuencia de velas 15m → predicción de dirección horaria (bottom-up)**
+- [x] **H-015: Secuencia de velas 15m → predicción de dirección horaria (bottom-up)** → ❌ EXP-011
   - **Idea:** Usar la secuencia completa de velas de 15 minutos de las últimas N horas como input para predecir si BTC cerrará al alza o a la baja en la próxima hora. En lugar de agregar las 15m en estadísticas (como hizo EXP-007 con las 5m), preservar la estructura temporal completa de la secuencia.
   - **Motivación y diferencia con experimentos anteriores:**
     - Una vela de 1h destruye información: una hora que termina plana puede haberlo hecho con un spike y reversión, con una caída y rebote, o moviendose de lado. Las 4 velas de 15m que la componen revelan cuál fue el patrón real.
@@ -225,7 +225,8 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Criterio de éxito:** AUC > 0.53 con flat+LightGBM en 49 folds
   - **Criterio de rechazo:** AUC < 0.52 — la microestructura de 15m no aporta información predictiva para 1h
   - **Prioridad:** Alta — datos accesibles, potencial de capturar información que la vela horaria destruye
-  - **Estado:** ⏳ Pendiente (requiere backfill 15m primero)
+  - **Resultado EXP-011:** Best AUC 0.510 (N=16, Config B + LightGBM, 130 features, 49 folds) — por debajo del baseline 0.513. Config A (seq sola): AUC ≤ 0.506. Todas las ventanas (N=4,8,16,32) y ambos modelos dan resultados indistinguibles del azar. Importancia uniforme entre posiciones — sin patrón estructural en la secuencia.
+  - **Estado:** ❌ Refutada
 
 - [ ] **H-016: Features horarias → predicción de dirección en 15 minutos (top-down, Polymarket 15m)**
   - **Idea:** Usar las features del modelo horario (tendencia, régimen, volumen, retornos 1h) como contexto para predecir si BTC subirá o bajará en los próximos **15 minutos**. Cambiar el target de predicción de 1h a 15m abre la posibilidad de operar en los **mercados de predicción de 15 minutos de Polymarket**, que actualmente no estamos aprovechando.
@@ -275,7 +276,7 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
     - Los mercados Polymarket de 15m son menos líquidos → mayor spread → mayor tolerancia al error del modelo
   - **Riesgo principal:** El target de 15m es mucho más ruidoso que el de 1h (más reversión a la media intradía). Puede que ningún contexto sea suficiente para predecir 15m con edge.
   - **Prioridad:** Muy alta — si funciona, es la hipótesis con aplicación práctica más directa de todo el proyecto
-  - **Estado:** ⏳ Pendiente (requiere backfill 15m + investigar Polymarket 15m API)
+  - **Estado:** ⏳ Pendiente (backfill 15m completado; investigar Polymarket 15m API)
 
 ## Refutadas
 
@@ -296,3 +297,6 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
 
 - [x] **H-013: Exponente de Hurst** → ❌ EXP-010
   - Hurst R/S en ventanas rodantes 168h/336h/720h. 6 features (3 Hurst continuos + trend + regime + momentum_signal). Config A (18+6=24f): AUC 0.508-0.509. Config B (6 Hurst solas): AUC 0.505-0.506. Config C (2 destiladas): AUC 0.501-0.511. Baseline 0.513. El Hurst varía (mean=0.56, std=0.12, 59.5% momentum) pero no predice dirección 1h.
+
+- [x] **H-015: Secuencia de velas 15m → predicción horaria (bottom-up)** → ❌ EXP-011
+  - 35,040 velas 15m (365d), 7 features/vela (ret, range, body_ratio, upper/lower_wick, volume_ratio, taker_buy_ratio). Secuencias flat N=4,8,16,32. Config A (seq sola): AUC ≤ 0.506. Config B (18 base + seq): AUC ≤ 0.510. Baseline 0.513. La microestructura de 15m no predice dirección 1h. Importancia uniforme entre posiciones — sin patrón temporal.

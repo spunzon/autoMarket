@@ -6,6 +6,21 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-22
 
+### research: H-015 — Multi-Timeframe 15m → 1h (EXP-011)
+
+- **Backfill:** 35,040 velas BTCUSDT 15m (365 días) descargadas de Binance e insertadas en `raw_klines` (interval='15m').
+- **Feature engineering:** `src/features/mtf_15m.py` — 7 features por vela 15m (ret, range, body_ratio, upper/lower_wick, volume_ratio, taker_buy_ratio), aplanadas en vector secuencial.
+- **EXP-011:** Secuencias de N velas 15m (N=4,8,16,32) como input flat para predecir dirección BTC 1h. Walk-forward 49 folds (240h train / 168h test).
+  - **Config A** (secuencia 15m sola): Mejor AUC 0.506 (N=16, LightGBM). LogReg ≤ 0.498 AUC en todas las ventanas.
+  - **Config B** (18 base + secuencia 15m): Mejor AUC 0.510 (N=16, LightGBM, 130 features). LogReg ≤ 0.500.
+  - Baseline EXP-008: 50.7% acc / 0.513 AUC. Ninguna configuración lo supera.
+- **Análisis de posición:** Importancia uniformemente distribuida entre posiciones (0.056–0.075 por posición en N=16). No hay posición dominante — ni las más recientes ni las más antiguas son más informativas.
+- **Análisis de feature type:** `taker_buy_ratio` (17.0%) y `volume_ratio` (16.0%) son las más usadas por LightGBM; `ret` (13.1%) y `range` (11.8%) las menos.
+- **Correlación ret↔target:** Débil correlación negativa en velas más recientes (vela_0: -0.036, vela_1: -0.022) — ligera reversión a corto plazo, pero insuficiente para predicción.
+- **Conclusión:** H-015 **REFUTADA**. La microestructura de 15m (secuencia completa de velas intradía) no contiene señal predictiva para la dirección de BTC en la hora siguiente. El aplanamiento de secuencias en LightGBM/LogReg no captura patrones explotables. Con 130-242 features y solo 240 muestras de entrenamiento, el ratio features/muestras es problemático.
+- **Script:** `scripts/train_h015_mtf_15m.py`
+- **Implementación:** `src/features/mtf_15m.py`
+
 ### research: H-013 — Hurst Exponent (EXP-010)
 
 - **EXP-010:** Exponente de Hurst calculado via método R/S en ventanas rodantes (168h/336h/720h) sobre retornos horarios de BTC. 6 features: 3 Hurst continuos + hurst_trend + hurst_regime (categórica) + hurst_momentum_signal.

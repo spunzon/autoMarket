@@ -456,3 +456,68 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
   - **Implicación para H-014:** El Hurst tampoco sirve como router para conditional modeling. H-014 sigue bloqueada — ni H-012 ni H-013 proporcionan un clasificador de régimen predictivo.
 - **Script:** `scripts/train_h013_hurst.py`
 - **Implementación:** `src/features/hurst.py` — función `compute_hurst_rs()` + `compute_hurst_features_rolling()`
+
+---
+
+## EXP-011 — Multi-Timeframe 15m Candle Sequences (H-015)
+- **Fecha:** 2026-02-22
+- **Hipótesis:** H-015 — Las secuencias completas de velas de 15 minutos preservan información intradía (patrones de movimiento, wicks, volumen) que la vela horaria destruye al agregar, y esta información tiene valor predictivo para la dirección de la hora siguiente.
+- **Setup:**
+  - Backfill: 35,040 velas BTCUSDT 15m (365 días, 2025-02-22 → 2026-02-22) en `raw_klines`
+  - Features por vela 15m (7): `ret_15m`, `range_15m`, `body_ratio_15m`, `upper_wick_15m`, `lower_wick_15m`, `volume_ratio_15m`, `taker_buy_ratio_15m`
+  - Secuencias aplanadas: para cada timestamp horario, últimas N velas 15m estrictamente anteriores → vector flat de N×7 features
+  - Ventanas probadas: N=4 (1h, 28f), N=8 (2h, 56f), N=16 (4h, 112f), N=32 (8h, 224f)
+  - Modelos: LogReg (StandardScaler) + LightGBM (n_estimators=200, lr=0.05, num_leaves=31, max_depth=6)
+  - Datos: 8,585 muestras etiquetadas (de 8,591 total), BTCUSDT 1h, ~358 días
+  - Validación: Walk-forward, **49 folds** (240h train / 168h test / 168h step, min_train=336)
+  - Target: 4,303 up (50.1%) / 4,282 down (49.9%)
+  - **Config A:** Secuencia 15m sola (N×7 features)
+  - **Config B:** 18 features base (EXP-005) + secuencia 15m (18 + N×7 features)
+  - Baseline: EXP-008 (50.7% acc, 0.513 AUC, 49 folds)
+- **Resultado:**
+  | Config | Window | Modelo | Accuracy | ROC-AUC | Brier | Folds |
+  |--------|--------|--------|----------|---------|-------|-------|
+  | A (seq only) | N=4 | LogReg | 50.8% | 0.498 | 0.2848 | 49 |
+  | A (seq only) | N=4 | LightGBM | 49.5% | 0.499 | 0.3221 | 49 |
+  | A (seq only) | N=8 | LogReg | 49.4% | 0.490 | 0.3230 | 49 |
+  | A (seq only) | N=8 | LightGBM | 50.1% | 0.499 | 0.3255 | 49 |
+  | A (seq only) | N=16 | LogReg | 49.8% | 0.497 | 0.3850 | 49 |
+  | A (seq only) | N=16 | LightGBM | 50.3% | 0.506 | 0.3234 | 49 |
+  | A (seq only) | N=32 | LogReg | 49.8% | 0.500 | 0.4292 | 49 |
+  | A (seq only) | N=32 | LightGBM | 49.7% | 0.500 | 0.3273 | 49 |
+  | B (base+seq) | N=4 | LogReg | 50.5% | 0.499 | 0.3068 | 49 |
+  | B (base+seq) | N=4 | LightGBM | 49.7% | 0.500 | 0.3262 | 49 |
+  | B (base+seq) | N=8 | LogReg | 49.7% | 0.497 | 0.3406 | 49 |
+  | B (base+seq) | N=8 | LightGBM | 50.6% | 0.506 | 0.3255 | 49 |
+  | B (base+seq) | N=16 | LogReg | 50.0% | 0.500 | 0.3961 | 49 |
+  | **B (base+seq)** | **N=16** | **LightGBM** | **50.7%** | **0.510** | 0.3235 | **49** |
+  | B (base+seq) | N=32 | LogReg | 49.7% | 0.501 | 0.4305 | 49 |
+  | B (base+seq) | N=32 | LightGBM | 49.9% | 0.500 | 0.3278 | 49 |
+  | **Baseline EXP-008** | — | **LightGBM** | **50.7%** | **0.513** | **0.315** | **49** |
+- **Análisis de importancia por posición (N=16, LightGBM):**
+  - Importancia uniformemente distribuida entre las 16 posiciones (rango 0.056–0.075)
+  - No hay posición dominante — ni las velas más recientes (vela_0) ni las más antiguas (vela_15) contribuyen significativamente más
+  - Esto contradice la intuición de que las velas más recientes deberían ser más informativas
+- **Análisis por tipo de feature:**
+  - `taker_buy_ratio`: 17.0% (más usada), `volume_ratio`: 16.0%, `upper_wick`: 15.2%, `lower_wick`: 15.0%
+  - `ret`: 13.1%, `body_ratio`: 12.0%, `range`: 11.8%
+  - Las features de volumen/presión de mercado se usan más que las de precio, pero sin aportar señal
+- **Correlación vela_i_ret ↔ target (N=16):**
+  - vela_0: -0.036, vela_1: -0.022, vela_15: -0.025 — correlaciones negativas débiles
+  - Ligera reversión: si el retorno de la vela 15m más reciente fue positivo, la hora siguiente tiende ligeramente a la baja
+  - Magnitud ~3.5% — completamente insuficiente para predicción
+- **Observaciones clave:**
+  1. **Ninguna configuración supera el baseline EXP-008 (0.513 AUC).** El mejor resultado (N=16, Config B, LightGBM: 0.510) está por debajo.
+  2. **Config A (secuencia sola) es peor que azar en la mayoría de configuraciones.** AUC ≤ 0.506 en todos los casos.
+  3. **LogReg colapsa con muchas features:** Brier crece de 0.28 (N=4) a 0.43 (N=32). Con 224+ features y solo 240 muestras de entrenamiento, LogReg no puede regularizar adecuadamente.
+  4. **LightGBM es más estable** pero tampoco encuentra señal. AUC uniformemente ~0.500 en casi todas las configuraciones.
+  5. **N=16 es la "mejor" ventana** pero la diferencia es marginal (~0.01 AUC sobre N=4/8/32) y no estadísticamente significativa.
+  6. **Ratio features/muestras problemático:** Con N=32 Config B: 242 features / 240 muestras = ratio > 1.0. Incluso con N=4: 46 features / 240 = 0.19. Esto limita severamente la capacidad de aprendizaje.
+- **Conclusiones:**
+  - **H-015 REFUTADA.** La microestructura intradía de las velas de 15 minutos no contiene señal predictiva para la dirección de BTC en la hora siguiente.
+  - La hipótesis de que "la vela horaria destruye información útil" puede ser técnicamente cierta (las 4 velas 15m contienen más información que 1 vela 1h), pero esa información adicional no es *predictivamente* útil — es ruido, no señal.
+  - La uniformidad de la importancia entre posiciones y features sugiere que LightGBM no encuentra patrones estructurales en la secuencia — simplemente distribuye la importancia por defecto.
+  - **Consistente con EXP-007 (OFI):** las features derivadas de microestructura intradía (ya sean de 5m o 15m) no predicen la dirección horaria de BTC. El order flow y los patrones de velas se incorporan instantáneamente al precio.
+  - **La señal predictiva para BTC 1h, si existe, no está en la microestructura de precio/volumen** — ni en velas horarias (EXP-001–008), ni en velas de 5m (EXP-007), ni en velas de 15m (EXP-011). El mercado es eficiente en este timeframe.
+- **Script:** `scripts/train_h015_mtf_15m.py`
+- **Implementación:** `src/features/mtf_15m.py` — `compute_candle_features()` + `build_sequence_features()`

@@ -86,6 +86,11 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | hurst_regime | Estructura/Hurst | 010 | 0.0% (combined) | ❌ | H-013. Categórica (0/1/2). Sin uso por LightGBM. |
 | hurst_momentum_signal | Estructura/Hurst | 010 | 0.6% (combined) | ❌ | H-013. sign(ret) condicionado por régimen. Casi sin uso. |
 
+| mtf_15m_seq_N4 (28 features) | Secuencia 15m | 011 | Uniforme (~1.8% cada) | ❌ | H-015. 4 velas 15m × 7 features flat. Config A: AUC 0.499, Config B: AUC 0.500. Sin señal. |
+| mtf_15m_seq_N8 (56 features) | Secuencia 15m | 011 | Uniforme (~0.9% cada) | ❌ | H-015. 8 velas × 7 features. Config A: AUC 0.499, Config B: AUC 0.506. Sin señal. |
+| mtf_15m_seq_N16 (112 features) | Secuencia 15m | 011 | Uniforme (~0.5% cada) | ❌ | H-015. Mejor ventana. Config A: AUC 0.506, Config B: AUC 0.510. Aún bajo baseline 0.513. |
+| mtf_15m_seq_N32 (224 features) | Secuencia 15m | 011 | Uniforme (~0.2% cada) | ❌ | H-015. 32 velas × 7 features. AUC 0.500. Ratio features/muestras > 1.0. |
+
 ## Features pendientes de evaluar
 
 | Feature candidata | Categoría | Hipótesis | Estado |
@@ -96,3 +101,4 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | Shorter train window (240h) | Parámetro | H-009 | ✅ Probado (EXP-006). LightGBM +1.9pp con 240h. |
 | HMM 3-state trend regime (8 features) | Estructura | H-012 | ❌ Probado (EXP-009). AUC 0.509 < baseline 0.513. Sin señal. |
 | Hurst exponent rolling (6 features) | Estructura | H-013 | ❌ Probado (EXP-010). AUC 0.511 < baseline 0.513. Sin señal. |
+| MTF 15m candle sequences (N=4,8,16,32) | Secuencia 15m | H-015 | ❌ Probado (EXP-011). AUC 0.510 < baseline 0.513. Sin señal. |
