@@ -15,6 +15,7 @@ from src.data.db.models import (
     RawGoogleTrends,
     RawKline,
     RawLiquidation,
+    RawLongShort,
     RawOpenInterest,
     RawPolymarket,
 )
@@ -22,6 +23,7 @@ from src.data.schemas import (
     FundingRateData,
     GoogleTrendsData,
     LiquidationData,
+    LongShortData,
     OHLCVData,
     OpenInterestData,
     PolymarketData,
@@ -374,6 +376,39 @@ def get_google_trends(
         stmt = stmt.where(RawGoogleTrends.timestamp >= since)
     stmt = stmt.order_by(RawGoogleTrends.timestamp.asc())
     return list(session.execute(stmt).scalars().all())
+
+
+# ------------------------------------------------------------------
+# Long/Short Ratio
+# ------------------------------------------------------------------
+
+
+def upsert_long_short(session: Session, data: list[LongShortData]) -> int:
+    """Upsert Long/Short ratio records. Returns count of rows upserted."""
+    if not data:
+        return 0
+
+    rows = [
+        {
+            "timestamp": d.timestamp,
+            "symbol": d.symbol,
+            "source": d.source,
+            "long_ratio": d.long_ratio,
+            "short_ratio": d.short_ratio,
+            "ls_ratio": d.ls_ratio,
+        }
+        for d in data
+    ]
+
+    stmt = pg_insert(RawLongShort).values(rows)
+    stmt = stmt.on_conflict_do_nothing(
+        index_elements=["timestamp", "symbol", "source"],
+    )
+    session.execute(stmt)
+    session.commit()
+
+    logger.info("Upserted %d long/short ratio records", len(rows))
+    return len(rows)
 
 
 def upsert_feature(

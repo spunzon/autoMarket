@@ -15,6 +15,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from src.data.collectors.binance import BinanceCollector
 from src.data.collectors.google_trends import GoogleTrendsCollector
+from src.data.collectors.long_short import LongShortCollector
 from src.data.collectors.polymarket import PolymarketCollector
 from src.data.collectors.yahoo import YahooCollector
 from src.data.db.health_queries import upsert_data_health
@@ -22,6 +23,7 @@ from src.data.db.queries import (
     upsert_funding_rates,
     upsert_google_trends,
     upsert_klines,
+    upsert_long_short,
     upsert_open_interest,
     upsert_polymarket,
 )
@@ -35,9 +37,11 @@ KLINE_LOOKBACK_MINUTES = 10
 # Rate-limit guards: track last fetch time for slow-polling sources
 _last_macro_fetch: datetime | None = None
 _last_trends_fetch: datetime | None = None
+_last_ls_fetch: datetime | None = None
 
 MACRO_FETCH_INTERVAL_MINUTES = 55   # ~1 hour
 TRENDS_FETCH_INTERVAL_MINUTES = 330  # ~6 hours
+LS_FETCH_INTERVAL_MINUTES = 55       # ~1 hour (L/S data updates hourly)
 
 MACRO_SYMBOLS = ["ES=F", "GC=F", "DX-Y.NYB"]
 _MACRO_SOURCE_MAP = {"ES=F": "macro_es", "GC=F": "macro_gc", "DX-Y.NYB": "macro_dxy"}
@@ -55,6 +59,13 @@ def _should_fetch_trends(now: datetime) -> bool:
     if _last_trends_fetch is None:
         return True
     return (now - _last_trends_fetch).total_seconds() >= TRENDS_FETCH_INTERVAL_MINUTES * 60
+
+
+def _should_fetch_ls(now: datetime) -> bool:
+    global _last_ls_fetch
+    if _last_ls_fetch is None:
+        return True
+    return (now - _last_ls_fetch).total_seconds() >= LS_FETCH_INTERVAL_MINUTES * 60
 
 
 def _report_tick(source_name: str, count: int, now: datetime) -> None:
@@ -235,6 +246,27 @@ async def collect_tick() -> None:
             _last_trends_fetch = now
         except Exception:
             logger.exception("Failed to collect Google Trends")
+
+    # -- Long/Short Ratio (every ~1h) ----------------------------------
+    if _should_fetch_ls(now):
+        try:
+            ls_collector = LongShortCollector()
+            ls_data = await ls_collector.fetch_all(limit=2)
+            if ls_data:
+                session = SessionLocal()
+                try:
+                    upserted = upsert_long_short(session, ls_data)
+                finally:
+                    session.close()
+                _report_tick("long_short", upserted, now)
+            logger.info(
+                "Long/Short ratio: %d records fetched (%d sources)",
+                len(ls_data),
+                len({d.source for d in ls_data}),
+            )
+            _last_ls_fetch = now
+        except Exception:
+            logger.exception("Failed to collect Long/Short ratio")
 
     logger.info("Collection tick done — ts=%s", now.isoformat())
 

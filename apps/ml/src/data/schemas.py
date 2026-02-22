@@ -72,6 +72,17 @@ class GoogleTrendsData(BaseModel):
     interest: int  # 0-100
 
 
+class LongShortData(BaseModel):
+    """Long/Short account ratio snapshot."""
+
+    timestamp: datetime
+    symbol: str = "BTCUSDT"
+    source: str  # 'global', 'top_account', 'top_position', 'bybit_account'
+    long_ratio: float
+    short_ratio: float
+    ls_ratio: float  # long_ratio / short_ratio
+
+
 class FeatureVector(BaseModel):
     """Computed feature vector for a single timestamp."""
 

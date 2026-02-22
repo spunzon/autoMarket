@@ -132,6 +132,17 @@ class ModelRegistry(Base):
     __table_args__ = (UniqueConstraint("model_name", "version", name="uq_model_version"),)
 
 
+class RawLongShort(Base):
+    __tablename__ = "raw_long_short"
+
+    timestamp = Column(DateTime(timezone=True), primary_key=True)
+    symbol = Column(String, primary_key=True)
+    source = Column(String, primary_key=True)  # global/top_account/top_position/bybit_account
+    long_ratio = Column(Float)
+    short_ratio = Column(Float)
+    ls_ratio = Column(Float)
+
+
 class DataHealth(Base):
     __tablename__ = "data_health"
 
