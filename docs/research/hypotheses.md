@@ -79,6 +79,119 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Resultado re-run (180d, 4,320 klines, 23 folds):** LogReg N=6 → 52.2% acc, AUC 0.531 sobre baseline 50.1%. Señal débil pero consistente (lineal, corto plazo ~6h). Marginalmente significativo (p≈0.01 una cola, ~0.10 tras Bonferroni).
   - Estado: ⏳ Inconclusa — señal débil real pero insuficiente sola para trading. Evaluar como feature complementaria.
 
+- [ ] **H-012: HMM 3 estados de tendencia (alcista / lateral / bajista)**
+  - **Idea:** Entrenar un Hidden Markov Model con 3 estados latentes sobre los retornos horarios de BTC, para que el algoritmo descubra estados que correspondan a mercado alcista, lateral y bajista. Usar las probabilidades de cada estado (y la probabilidad de transición entre ellos) como features para el modelo de predicción principal.
+  - **Diferencia con H-001 (HMM 2 estados de volatilidad):** H-001 usó un HMM entrenado sobre volatilidad, detectando estados de alta/baja agitación. H-012 se entrena sobre **retornos** y usa **3 estados**, capturando la *dirección* del mercado, no solo su intensidad. Son modelos fundamentalmente distintos.
+  - **Justificación teórica:**
+    - El comportamiento esperado de la siguiente hora no es el mismo en mercado alcista que en bajista. En tendencia alcista, los retrocesos cortos tienden a comprarse (momentum tiene continuidad). En tendencia bajista, los rebotes se venden. En mercado lateral, el precio revierte a la media.
+    - Un modelo único entrenado con todas las condiciones de mercado mezcladas promedia dinámicas opuestas, diluyendo la señal predictiva.
+    - HMM es un modelo no supervisado — los 3 estados emergen de los datos sin necesidad de etiquetar manualmente "alcista/bajista". Esto elimina el look-ahead bias de definir tendencias con datos futuros.
+    - `regime_transition_prob` fue la **feature #1** en EXP-005 (6.7% importancia) con el HMM de 2 estados. Un HMM de 3 estados orientado a tendencia puede capturar más señal.
+  - **Features a generar:**
+    - `regime3_bull_prob`: probabilidad de estar en estado alcista (0-1)
+    - `regime3_bear_prob`: probabilidad de estar en estado bajista (0-1)
+    - `regime3_side_prob`: probabilidad de estar en estado lateral (0-1)
+    - `regime3_current`: estado más probable (0=bajista, 1=lateral, 2=alcista)
+    - `regime3_transition_bull_bear`: probabilidad de transición alcista→bajista (señal de cambio de tendencia)
+    - `regime3_transition_bear_bull`: probabilidad de transición bajista→alcista
+    - `regime3_persistence`: probabilidad de mantenerse en el estado actual (alta = régimen estable)
+    - `regime3_confidence`: entropía del vector de probabilidades (baja entropía = modelo seguro del estado actual)
+  - **Implementación:**
+    - Modelo: `GaussianHMM(n_components=3, covariance_type='full', n_iter=200)` de la librería `hmmlearn`
+    - Input: vector de retornos horarios `[r_t]` (posiblemente también `[r_t, vol_t]` para enriquecer)
+    - Entrenamiento: walk-forward (entrenar solo con datos hasta t, predecir estado de t+1)
+    - Alineación de estados: los 3 estados HMM son arbitrarios (el modelo los numera sin semántica). Necesita post-procesamiento para asignar estado 0/1/2 a bajista/lateral/alcista usando la media de retornos en cada estado.
+    - Integrar en `src/features/regime.py` (ya existe para HMM de 2 estados)
+  - **Experimento propuesto:**
+    - Reemplazar las 4 features de régimen actuales (`regime_low/high_vol_prob`, `regime_max_prob`, `regime_transition_prob`) por las 8 nuevas
+    - Usar la mejor configuración encontrada: LightGBM + 18 features base + 8 regime3 = 26 features, ventana 240h, walk-forward 49 folds (365 días)
+    - Comparar vs EXP-008 baseline (50.7% acc, 0.513 AUC)
+    - También probar solo las 8 features de régimen como input puro para aislar su señal
+  - **Criterio de éxito:** AUC > 0.53 en 49 folds (mejora significativa sobre EXP-008). Mínimo 3pp de mejora sobre baseline para considerarlo señal real.
+  - **Criterio de rechazo:** AUC < 0.52 o mejora < 1pp — señal insuficiente.
+  - **Riesgo principal:** Los 3 estados HMM pueden no corresponder a las dinámicas alcista/lateral/bajista que intuimos. Requiere verificación cualitativa post-entrenamiento.
+  - **Coste de implementación:** Bajo-medio. El código base HMM ya existe, hay que extenderlo de 2 a 3 estados y cambiar la variable de entrenamiento (retornos en lugar de volatilidad).
+  - **Prioridad:** Alta
+  - **Estado:** ⏳ Pendiente
+
+- [ ] **H-013: Exponente de Hurst como medida de memoria del mercado**
+  - **Idea:** Calcular el exponente de Hurst en ventanas rodantes de los retornos horarios de BTC. El exponente H mide si la serie temporal tiene "memoria": si H > 0.5 el mercado tiene momentum (lo que sube tiende a seguir subiendo), si H < 0.5 tiene reversión a la media (lo que sube tiende a bajar), y si H ≈ 0.5 es un paseo aleatorio sin memoria. Usar H y sus derivadas como features del modelo.
+  - **Diferencia con H-012:** H-012 detecta el estado del mercado (tendencia alcista/bajista/lateral). H-013 mide la **predecibilidad estructural** del mercado — no importa la dirección, sino si el mercado está en un estado donde los patrones pasados tienen continuidad. Son señales ortogonales.
+  - **Justificación teórica:**
+    - El exponente de Hurst es una medida de la auto-similitud y memoria de larga duración de una serie temporal, introducida por Harold Edwin Hurst en 1951 en el estudio del río Nilo.
+    - En finanzas: un mercado con H > 0.5 es "tendente" — los movimientos pasados predicen movimientos futuros en la misma dirección. H < 0.5 implica anti-persistencia — los movimientos pasados predicen reversión.
+    - **La hipótesis central:** el exponente de Hurst no es constante en el tiempo. El mercado alterna entre períodos tendentes (H ↑) y períodos de reversión a la media (H ↓). Si podemos detectar en qué régimen estamos *ahora*, podemos ajustar la estrategia: seguir momentum cuando H > 0.5, apostar a la reversión cuando H < 0.5.
+    - A diferencia de los indicadores técnicos estándar (que están arbitrados), el Hurst mide una propiedad estadística de segundo orden de la serie — algo más difícil de arbitrar porque requiere estimación sobre ventanas largas.
+    - Varios estudios académicos documentan variaciones del exponente de Hurst en BTC entre 0.45 y 0.65 en diferentes períodos, sugiriendo que el mercado alterna entre estos regímenes.
+  - **Features a generar:**
+    - `hurst_168h`: exponente de Hurst calculado sobre las últimas 168 horas (7 días)
+    - `hurst_336h`: exponente de Hurst sobre 336 horas (14 días) — ventana más estable
+    - `hurst_720h`: exponente de Hurst sobre 720 horas (30 días) — tendencia de largo plazo
+    - `hurst_trend`: diferencia entre `hurst_168h` y `hurst_720h` (¿está el mercado volviéndose más/menos predecible recientemente?)
+    - `hurst_regime`: categoría basada en `hurst_168h` (0=reversión si H<0.47, 1=aleatorio si 0.47≤H≤0.53, 2=momentum si H>0.53)
+    - `hurst_momentum_signal`: si H > 0.53, usar el signo del retorno reciente como señal de continuidad; si H < 0.47, usar el signo inverso. Valor entre -1 y +1.
+  - **Método de cálculo:**
+    - Método R/S (Rescaled Range) de Hurst: clásico pero sesgado en muestras pequeñas
+    - Método DFA (Detrended Fluctuation Analysis): más robusto, recomendado para series financieras
+    - Librería sugerida: `nolds` (Python) — implementa ambos métodos
+    - Ventana mínima para estimación fiable: 100-168 puntos (las ventanas de 168h son las más cortas viables)
+  - **Experimento propuesto:**
+    - Configuración base: 18 features seleccionadas (EXP-005) + 6 features Hurst = 24 features
+    - Modelos: LightGBM + LogReg, ventana 240h, walk-forward 49 folds (365 días)
+    - Comparar vs EXP-008 baseline (50.7% acc, 0.513 AUC)
+    - También probar solo las 6 features Hurst para aislar su señal pura
+    - Análisis extra: visualizar si H fluctúa en el período de datos y si coincide con períodos de alta/baja predecibilidad
+  - **Criterio de éxito:** AUC > 0.53 en 49 folds. Que `hurst_regime` aparezca en el top 5 de importancia de features.
+  - **Criterio de rechazo:** AUC < 0.52 — señal insuficiente. Si H ≈ 0.5 constantemente (mercado siempre aleatorio), la hipótesis no es testeable con nuestros datos.
+  - **Riesgo principal:** La estimación del Hurst requiere ventanas largas para ser fiable. Con 168h (7 días), la estimación tiene alta varianza. Puede generar ruido más que señal. El método DFA es más robusto pero computacionalmente costoso.
+  - **Coste de implementación:** Medio. Requiere instalar `nolds` en el contenedor Docker, implementar la feature, validar la estimación con plots de diagnóstico.
+  - **Prioridad:** Media-alta (hipótesis más original de las pendientes)
+  - **Estado:** ⏳ Pendiente
+
+- [ ] **H-014: Entrenamiento condicional por régimen de mercado (conditional modeling)**
+  - **Prerequisito:** H-012 o H-013 deben confirmar que la clasificación de régimen tiene poder predictivo (AUC > 0.53).
+  - **Idea:** En lugar de entrenar un modelo único que aprenda a predecir BTC en todas las condiciones de mercado simultáneamente, entrenar **modelos separados para cada régimen detectado** (alcista, lateral, bajista) y activar solo el modelo apropiado al contexto actual. El clasificador de régimen (H-012 o H-013) actúa como un *router* que decide qué modelo usar.
+  - **Justificación teórica:**
+    - Un modelo único promedia dinámicas opuestas: en mercado alcista los retrocesos se compran, en bajista los rebotes se venden. Promediar ambas dinámicas diluye la señal de cada una.
+    - Los *regime-switching models* son estándar en finanzas cuantitativas profesionales. El modelo de Hamilton (1989) es el precursor académico. Fondos como AQR y Bridgewater los usan explícitamente.
+    - Si los modelos por régimen aprenden dinámicas más puras (sin mezclar contextos opuestos), deberían ser más precisos *dentro* de su régimen.
+    - La pérdida de datos por segmentación (si hay 3 regímenes y los datos se dividen en 3, cada modelo entrena con ~1/3 de los datos) puede ser compensada por la mayor pureza de la señal.
+  - **Arquitectura del sistema:**
+    ```
+    [features t] → [Clasificador de Régimen H-012/H-013]
+                        ↓
+              ┌─────────┼─────────┐
+         Alcista      Lateral   Bajista
+              ↓           ↓         ↓
+         Modelo_A    Modelo_B   Modelo_C
+              ↓           ↓         ↓
+              └─────────┼─────────┘
+                        ↓
+              P(BTC sube en hora t+1)
+    ```
+  - **Implementación propuesta:**
+    - Usar el clasificador de régimen de H-012 (HMM 3 estados) como router
+    - Para cada régimen, entrenar LightGBM con los datos históricos de ese régimen exclusivamente
+    - En producción: primero clasificar el régimen actual, luego usar el modelo correspondiente
+    - Validación: walk-forward donde el clasificador de régimen también se entrena de forma rolling (sin look-ahead bias)
+    - Métrica adicional: beyond AUC global, medir AUC por régimen para entender dónde predice mejor
+  - **Variantes a explorar:**
+    - *Hard routing*: asignar cada hora al régimen más probable, usar ese modelo
+    - *Soft routing*: ponderar las predicciones de los 3 modelos por las probabilidades de régimen (`regime3_bull_prob * pred_A + regime3_side_prob * pred_B + regime3_bear_prob * pred_C`)
+    - *Selective prediction*: solo hacer predicción cuando la probabilidad de régimen es alta (>70%), abstenerse en régimen incierto
+  - **Experimento propuesto:**
+    - Prerequisito: H-012 confirmada con AUC > 0.53
+    - Entrenar 3 LightGBM (uno por régimen) con las 18 features base + 8 features H-012
+    - Soft routing vs hard routing vs modelo único — comparar los 3
+    - Walk-forward 49 folds (365 días)
+    - Análisis de cuántas horas pasan en cada régimen y si la distribución de target cambia entre regímenes
+  - **Criterio de éxito:** AUC > 0.55 en 49 folds con soft routing (superar el umbral de tradeable).
+  - **Criterio de rechazo:** AUC < 0.53 — la segmentación no aporta sobre el modelo único.
+  - **Riesgo principal:** Con 365 días y 3 regímenes, cada modelo puede tener solo ~1,200-2,000 muestras de entrenamiento por fold — ratio features/muestras problemático de nuevo.
+  - **Coste de implementación:** Alto — requiere modificar el pipeline de entrenamiento completo, implementar el router, gestionar la validación walk-forward de dos modelos en cascada.
+  - **Prioridad:** Media (solo tiene sentido si H-012 funciona)
+  - **Estado:** 🔒 Bloqueada hasta confirmar H-012 o H-013
+
 ## Refutadas
 
 - [x] **H-000: Indicadores técnicos estándar predicen BTC 1h** → ❌ EXP-001
