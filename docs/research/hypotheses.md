@@ -320,6 +320,99 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Resultado EXP-013:** Best AUC 0.526 (Config C: 4 ret lags 15m + LogReg, 49 folds) — por debajo del baseline H-016 :00 (AUC 0.534). Config A (18 hourly solas): AUC 0.508-0.511. Config B (24 full): AUC 0.511. La especialización pierde 3/4 de los datos de entrenamiento sin ganar homogeneidad suficiente. La señal en :00 de H-016 proviene de la autocorrelación débil de retornos 15m amplificada por 4× más datos de entrenamiento, no de un patrón específico de "opening range".
   - **Estado:** ❌ Refutada
 
+- [ ] **H-018: CVD (Cumulative Volume Delta) como señal de divergencia precio-flujo**
+  - **Origen:** Literatura 2023-2025 identifica CVD como señal accionable para predicción horaria. Los datos necesarios (taker_buy_volume) ya están en raw_klines.
+  - **Idea:** CVD = suma acumulada de (taker_buy_volume - taker_sell_volume) en una ventana rodante. Cuando el precio sube pero CVD baja (divergencia bajista) o el precio baja pero CVD sube (divergencia alcista), el precio tiende a revertir hacia CVD. Esta divergencia captura presión "oculta" del mercado que el precio todavía no ha reflejado.
+  - **Diferencia con OFI (EXP-007):** OFI midió el ratio taker_buy/total en ventanas de 5-30 minutos. CVD acumula el delta neto (compras - ventas) en ventanas más largas y construye señales de divergencia con el precio — algo fundamentalmente distinto.
+  - **Features a generar:**
+    - `cvd_1h`: CVD acumulado de la última hora (taker_buy - taker_sell sumado en 12 velas 5m)
+    - `cvd_4h`: CVD acumulado de las últimas 4 horas
+    - `cvd_24h`: CVD acumulado de las últimas 24 horas
+    - `cvd_price_divergence_1h`: correlación entre retorno de precio y CVD en la última hora (si < 0, divergencia)
+    - `cvd_momentum`: CVD_1h / CVD_4h (¿está acelerando o desacelerando el flujo neto?)
+    - `cvd_cumulative_zscore`: z-score del CVD acumulado vs media y std de últimas 168h
+  - **Validación:** walk-forward 49 folds, 365 días. Config: 18 base + 6 CVD = 24 features. Baseline: EXP-008 (0.513 AUC).
+  - **Datos disponibles:** `taker_buy_volume` en raw_klines 5m y 1h. `taker_sell_volume = volume - taker_buy_volume`. No requiere nuevas fuentes.
+  - **Prioridad:** Alta — datos disponibles, señal respaldada por literatura reciente (arXiv 2025)
+  - **Estado:** ⏳ Pendiente
+
+- [ ] **H-019: Fear & Greed Index como filtro de régimen y señal contrarian**
+  - **Origen:** Literatura identifica el Fear & Greed Index como indicador contrarian: miedo extremo = oportunidad de compra, avaricia extrema = señal de techo.
+  - **Idea:** El Fear & Greed Index (alternative.me) mide el sentimiento del mercado crypto en escala 0-100 (0=miedo extremo, 100=avaricia extrema). Es dato diario, gratuito, y captura psicología del mercado de forma más directa que Google Trends. A diferencia de Trends (que busca volumen de búsquedas), F&G agrega volumen, dominancia BTC, momentum, redes sociales y encuestas.
+  - **Por qué puede funcionar donde Google Trends falló:** F&G está específicamente diseñado para crypto, se actualiza diariamente (vs Trends que es semanal) y tiene interpretación contrarian clara: cuando todo el mundo tiene miedo es cuando hay que comprar, y viceversa.
+  - **Features a generar:**
+    - `fng_value`: valor actual del índice (0-100)
+    - `fng_zscore_30d`: z-score del valor vs media 30 días (extremos estadísticos)
+    - `fng_change_3d`: cambio en 3 días (¿está el sentimiento girando?)
+    - `fng_extreme_fear`: 1 si fng_value < 25 (señal contrarian alcista), 0 si no
+    - `fng_extreme_greed`: 1 si fng_value > 75 (señal contrarian bajista), 0 si no
+    - `fng_regime`: 0=miedo extremo, 1=miedo, 2=neutral, 3=avaricia, 4=avaricia extrema
+  - **Implementación:** API gratuita `https://api.alternative.me/fng/?limit=365` devuelve 365 días de histórico. Añadir al collector con frecuencia diaria.
+  - **Validación:** Igual que H-018. Combinar con las 18 features base.
+  - **Prioridad:** Media-alta — bajo coste, datos históricos disponibles inmediatamente
+  - **Estado:** ⏳ Pendiente
+
+- [ ] **H-020: Log-returns + rolling z-score (normalización correcta para series no-estacionarias)**
+  - **Origen:** Literatura (López de Prado, múltiples estudios 2023-2025) indica que usar retornos simples en lugar de log-returns y normalización global en lugar de rolling puede sesgar los modelos y ocultar señal real.
+  - **Idea:** Todos los experimentos anteriores (EXP-001 a EXP-013) usaron retornos simples `(close_t - close_{t-1}) / close_{t-1}` y sin normalización rolling. Esta hipótesis plantea que el cambio a log-returns `log(close_t / close_{t-1})` y rolling z-score como normalización puede mejorar la señal — no porque cree nueva información, sino porque elimina sesgos estadísticos que pueden enmascarar la señal existente.
+  - **Justificación técnica:**
+    - Log-returns son aditivos en el tiempo (retorno de 2h = suma de retornos de dos 1h), mientras retornos simples no lo son
+    - Log-returns son más simétricos (una subida del 10% y una bajada del 10% tienen el mismo módulo en log, no en simple)
+    - Rolling z-score adapta la normalización al régimen actual: en períodos de alta volatilidad, normaliza por esa volatilidad; en períodos tranquilos, por la suya
+    - Literatura: lag-1 explica ~44% de importancia, lag-2 ~34%, lag-3 ~22% — decaída exponencial. Si estamos capturando los lags con la escala incorrecta, podemos estar subestimando su señal.
+  - **Experimento:** Re-ejecutar EXP-008 (mejor configuración, 365 días, 49 folds) con:
+    - Log-returns en lugar de retornos simples para todas las features de retorno
+    - Rolling z-score (ventana 168h) para normalización de features continuas
+    - Comparar directamente vs EXP-008 (0.507 acc, 0.513 AUC)
+  - **Prioridad:** Media — bajo coste, pero es una mejora metodológica que valida o invalida todos los experimentos anteriores
+  - **Estado:** ⏳ Pendiente
+
+- [ ] **H-021: Arbitraje de latencia en Polymarket 15m (estrategia sin predicción)**
+  - **Origen:** El hallazgo más importante del documento externo. Los bots más rentables de Polymarket NO predicen dirección — explotan el retraso entre el movimiento de precio en Binance y la actualización de precios en Polymarket. Un bot documentado convirtió $313 en $414,000 en un mes con tasa de éxito del 98%.
+  - **Idea:** Esta hipótesis es un cambio de paradigma completo. En lugar de predecir si BTC subirá o bajará, detectar cuándo BTC YA ha subido o bajado en Binance pero Polymarket todavía no ha actualizado su precio. En ese momento, el resultado ya está prácticamente decidido — solo hay que apostar rápido en el lado correcto antes de que Polymarket se actualice.
+  - **Funcionamiento:**
+    - Monitorear precio BTC en Binance en tiempo real (websocket 1s o 1m)
+    - Monitorear precio YES/NO del contrato activo de 15m en Polymarket CLOB API
+    - Si en los últimos 2-3 minutos BTC ha subido X% en Binance y el contrato YES sigue en ~50%, el contrato está MIS-PRICED
+    - Comprar YES inmediatamente — el precio de Polymarket actualizará en segundos
+  - **El edge no viene de predecir: viene de detectar retraso de información**
+    - Binance procesa millones de operaciones por segundo con latencia de microsegundos
+    - Polymarket es un smart contract en Polygon con latencia de segundos-minutos para actualizar precios
+    - Este gap de latencia es el edge — no necesitas ser más inteligente que el mercado, solo más rápido que la actualización de Polymarket
+  - **Implementación técnica:**
+    - Websocket a Binance: `wss://stream.binance.com/ws/btcusdt@kline_1m` (velas 1m en tiempo real)
+    - Polling a Polymarket CLOB: `GET /markets/{market_id}/orderbook` cada 5-10 segundos
+    - Señal de entrada: si `|ret_btc_2m| > umbral` (ej: 0.15%) Y `|polymarket_price - 0.5| < 0.05` → hay lag
+    - Umbral de entrada calibrado para cubrir fees de Polymarket (~2% por lado = necesitas >4% de edge)
+  - **Limitaciones a considerar:**
+    - Polymarket puede tener market makers sofisticados que ya actualizan precios antes que nosotros
+    - La liquidez (~$5,000-15,000 por lado) limita el tamaño de posición
+    - La competencia de otros bots puede erosionar el edge rápidamente
+    - Requiere ejecución en tiempo real (infraestructura diferente al pipeline batch actual)
+  - **Validación:**
+    - No es un experimento ML tradicional — es un backtest de estrategia
+    - Usar datos históricos de Binance 1m + precio histórico de contratos Polymarket 15m (si disponible)
+    - Simular: cada vez que BTC movió >X% en 2m, ¿cuánto tardó Polymarket en actualizar? ¿Era la señal explotable?
+    - Calcular P&L esperado después de fees con diferentes umbrales de entrada
+  - **Prioridad:** MUY ALTA — el mayor potencial de ROI de todas las hipótesis. Es la estrategia documentada como más exitosa en Polymarket.
+  - **Estado:** ⏳ Pendiente (requiere investigar disponibilidad de datos históricos Polymarket CLOB)
+
+- [ ] **H-022: Fibonacci lag sequences como features multi-escala**
+  - **Origen:** El ganador de la competición G-Research Crypto Forecasting (Kaggle) usó lags en secuencia Fibonacci (55, 210, 340, 890, 3750 minutos) — un enfoque elegante que captura múltiples escalas temporales sin redundancia entre features.
+  - **Idea:** En lugar de usar lags en intervalos regulares (1h, 4h, 12h, 24h), usar la secuencia de Fibonacci en minutos para capturar dependencias a múltiples escalas con mínima correlación entre features. La progresión Fibonacci crece exponencialmente, espaciando los lags de forma que cubran tanto el corto plazo (55m ≈ 1h) como el medio plazo (3750m ≈ 62h) sin solapamiento.
+  - **Lags de Fibonacci en minutos → horas equivalentes:**
+    - 55m ≈ 1h (corto plazo, captura momentum inmediato)
+    - 210m = 3.5h (captura movimiento de media sesión)
+    - 340m ≈ 5.7h (captura dinámica de sesión completa)
+    - 890m ≈ 14.8h (captura ciclo día/noche)
+    - 3750m = 62.5h (captura tendencia de 2-3 días)
+  - **Ventaja sobre lags regulares:** Los lags de 1h, 4h, 12h, 24h están altamente correlacionados entre sí. Los lags Fibonacci están más ortogonales — cada uno captura una escala temporal diferente con mínima redundancia.
+  - **Features a generar (para predicción 1h):** `ret_fib_55m`, `ret_fib_210m`, `ret_fib_340m`, `ret_fib_890m`, `ret_fib_3750m` (retorno desde hace exactamente ese número de minutos hasta ahora)
+  - **Datos necesarios:** raw_klines 15m (ya disponibles) para calcular lags precisos en minutos
+  - **Validación:** Sustituir los 6 lags actuales (r_lag_1 a r_lag_6) por los 5 lags Fibonacci + re-ejecutar con 18 features base modificadas. Walk-forward 49 folds, 365 días.
+  - **Prioridad:** Media — bajo coste de implementación, respaldado por evidencia empírica (ganador de Kaggle)
+  - **Estado:** ⏳ Pendiente
+
 ## Refutadas
 
 - [x] **H-000: Indicadores técnicos estándar predicen BTC 1h** → ❌ EXP-001
