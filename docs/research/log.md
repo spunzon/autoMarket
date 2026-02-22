@@ -775,3 +775,41 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
   - **Recomendación:** (1) Añadir captura continua de L/S ratio al collector (cada hora). (2) Re-evaluar H-023 en 30-60 días con ~1500+ muestras. (3) Si se confirma con más datos, integrar como feature primaria del modelo de decisión.
 - **Script:** `scripts/train_h023_long_short.py`
 - **Backfill:** `scripts/backfill_long_short.py`
+
+---
+
+## EXP-016 — H-024: Bybit L/S Ratio Full Historical Backfill
+
+**Fecha:** 2026-02-22
+**Hipótesis:** El ratio long/short de Bybit (global account ratio, 30,000 horas históricas desde 2022-09-21) predice la dirección 1h del BTC con validación estadísticamente robusta (49 folds).
+**Script:** `scripts/train_h024_bybit_ls.py`
+**Walk-forward:** 240h train / 168h test / step 168h (49 folds, 8,585 muestras)
+
+### Resultados
+
+| Config | Modelo | Acc | AUC | Brier | Folds |
+|--------|--------|-----|-----|-------|-------|
+| A (8 Bybit solas) | LogReg | 0.500 | 0.502 | 0.259 | 49 |
+| A (8 Bybit solas) | LightGBM | 0.498 | 0.503 | 0.307 | 49 |
+| B (26 combinadas) | LogReg | 0.505 | 0.508 | 0.278 | 49 |
+| B (26 combinadas) | LightGBM | 0.512 | **0.515** | 0.322 | 49 |
+| EXP-015 ref | LightGBM | 0.546 | 0.557 | — | 4 (ruido) |
+| EXP-008 baseline | LightGBM | 0.507 | 0.513 | — | 49 |
+
+### Conclusiones
+
+**H-024 REFUTADA** — El ratio global de cuentas de Bybit no predice la dirección 1h del BTC. AUC 0.515 con 49 folds es estadísticamente indistinguible del azar (SE ≈ 0.55%, a solo ~2.7 SE de 0.500).
+
+**EXP-015 era ruido estadístico** — Con 4 folds y SE ≈ 3.2%, el AUC 0.557 de EXP-015 equivale a ~1.8 SE de 0.500 (p ≈ 0.07, no significativo). Este es el mismo patrón que EXP-006 (0.528 con pocos folds → 0.513 con 49 folds).
+
+**Matiz importante:** Bybit proporciona ratio global de todas las cuentas; Binance proporciona ratio de top traders por posición y por cuenta, que son señales más informativas. La señal de EXP-015 venía específicamente de `ls_top_position_ratio` y `ls_top_ratio_change_3h` — datos exclusivos de Binance. Para validar si esa señal específica es real necesitamos 60+ días de datos de Binance top-trader.
+
+**Feature importance (B_combined):** Las features de Bybit L/S aparecen en posiciones medias (by_ls_change_3h 4.9%, by_ls_change_6h 4.7%) — contribuyen, pero dominan las features de precio/volumen.
+
+**Per-fold stability:** std=0.050 — alta varianza entre folds, confirma ausencia de señal estable.
+
+### Infraestructura implementada
+
+- **Backfill Bybit:** `scripts/backfill_bybit_long_short.py` — 30,000 horas desde 2022-09-21 (cursor pagination)
+- **Colector horario:** `scripts/collect_long_short.py` — Binance (3 endpoints) + Bybit, cron cada hora en :05
+- **Cron instalado:** `5 * * * * docker compose exec -T ml-api python /app/scripts/collect_long_short.py`

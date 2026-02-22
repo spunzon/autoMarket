@@ -470,3 +470,14 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
 
 - [x] **H-020: Rolling z-score normalization** → ❌ EXP-014
   - Premisa incorrecta: el pipeline ya usaba log-returns, no retornos simples. Solo se probó rolling z-score (168h) vs normalización global. LogReg AUC 0.516 (+0.005), LightGBM AUC 0.507 (-0.006) — ambos dentro del ruido. La normalización no es el problema.
+
+---
+
+## H-024: Bybit Long/Short Ratio — Full Historical Dataset
+
+**Motivación:** Bybit API soporta paginación con cursor, proveyendo 500+ días de ratio L/S global. Con datos desde 2022-09-21 se obtienen 49 folds reales (vs 4 de EXP-015), permitiendo validación estadísticamente robusta de la señal L/S encontrada en EXP-015.
+**Dependencia:** EXP-015 (H-023)
+**Diferencia respecto a H-023:** Usa Bybit (global account ratio) en lugar de Binance (top-trader ratios); walk-forward estándar 240/168/168 en lugar de 240/60/60.
+**Features:** 8 derivadas del ratio L/S de Bybit: long_ratio, short_ratio, ls_ratio, cambios 1h/3h/6h, extremos largo/corto.
+**Estado:** ❌ REFUTADA (EXP-016, 2026-02-22) — AUC 0.515 con 49 folds. EXP-015 era ruido estadístico (4 folds insuficientes).
+**Aprendizaje:** El ratio global de cuentas no tiene señal. La señal específica de top traders de Binance requiere validación con 60+ días de datos continuos.
