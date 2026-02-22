@@ -6,6 +6,20 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-22
 
+### research: H-017 — Specialized Hour-Open Model (EXP-013)
+
+- **EXP-013:** Modelo entrenado exclusivamente con datos de posición :00 (primera vela de cada hora) para predecir dirección 15m. Derivado de H-016 (EXP-012) que encontró AUC 0.534 en :00.
+  - 8,590 muestras (365 días de posiciones :00), target 49.5% up / 50.5% down.
+  - Walk-forward 49 folds (240 train / 168 test / 168 step).
+  - **Config A** (18 hourly features): LogReg 50.7%/0.508, LightGBM 50.5%/0.511 AUC.
+  - **Config B** (24 full, hourly + micro 15m): LogReg 50.8%/0.511, LightGBM 50.8%/0.511 AUC.
+  - **Config C** (4 ret lags 15m only): **LogReg 51.7%/0.526 AUC** (mejor), LightGBM 50.7%/0.512.
+  - Baseline H-016 :00: AUC 0.534. Threshold: AUC > 0.55.
+- **Análisis de calibración:** LightGBM completamente descalibrado (predice P extremas pero accuracy ~50% en todos los bins). LogReg calibra mejor pero concentra predicciones cerca de 50%.
+- **Feature dominance (Config B):** Hourly 73.6% vs micro 15m 26.4%. Sin feature dominante.
+- **Conclusión:** H-017 **REFUTADA**. Best AUC 0.526 < baseline H-016 :00 (0.534). La especialización pierde 3/4 de los datos de entrenamiento sin compensar con homogeneidad. La señal en :00 en H-016 proviene de más datos de entrenamiento (34K vs 8.6K), no de un patrón "opening range" explotable por separado.
+- **Script:** `scripts/train_h017_hour_open.py`
+
 ### research: H-016 — 1h Features → 15m Direction (EXP-012)
 
 - **EXP-012:** Cambia el target de predicción de 1h a 15 minutos. Usa features del contexto horario (Bloque A: 18 features EXP-005) + microestructura 15m (Bloque B: 8 features — ret lags 1-4, vol_15m_ratio, taker_ratio_15m, intra_hour_position, intra_hour_ret).

@@ -590,3 +590,58 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
   - **Implicación para Polymarket 15m:** Con AUC 0.524, el edge teórico es mínimo (~1.8pp sobre 50%). Para operar necesitaríamos descontar fees y slippage de Polymarket. Probablemente insuficiente para trading real.
   - **Hallazgo interesante:** La degradación de señal :00 → :45 sugiere que la señal proviene del contexto horario recién actualizado. Una estrategia que solo opera la primera vela de cada hora (posición :00) tendría AUC ~0.534, lo que podría acercarse a ser tradeable.
 - **Script:** `scripts/train_h016_mtf_1h_to_15m.py`
+
+---
+
+## EXP-013 — Specialized Hour-Open Model (H-017)
+- **Fecha:** 2026-02-22
+- **Hipótesis:** H-017 — Entrenar un modelo exclusivamente con datos de posición :00 (primera vela de cada hora) para predecir la dirección de ese período de 15 minutos. Derivada de H-016 (EXP-012), que encontró AUC 0.534 en posición :00 vs 0.511 en posición :45.
+- **Setup:**
+  - Datos: mismo dataset de H-016 (35,040 velas BTCUSDT 15m, 365 días), filtrado a `intra_hour_position == 0.0`
+  - Muestras: **8,590** (de 8,760 posiciones :00, 170 dropped por NaN)
+  - Target: 4,250 up (49.5%) / 4,340 down (50.5%)
+  - Features eliminadas: `intra_hour_position` (siempre 0.0), `intra_hour_ret` (siempre ~0 al inicio de hora)
+  - Walk-forward: 240 train / 168 test / 168 step, **49 folds**
+  - Modelos: LogReg (StandardScaler) + LightGBM (n_estimators=200, lr=0.05, num_leaves=31, max_depth=6)
+  - **Config A:** 18 features horarias (Block A only) — ¿toda la señal viene del contexto 1h?
+  - **Config B:** 18 horarias + 6 micro 15m = 24 features (modelo completo)
+  - **Config C:** Solo 4 retornos lag 15m (autocorrelación pura)
+  - Baseline: H-016 posición :00 = AUC 0.534
+- **Resultado:**
+  | Config | Modelo | Accuracy | ROC-AUC | Brier | Folds |
+  |--------|--------|----------|---------|-------|-------|
+  | A (18 hourly) | LogReg | 50.7% | 0.508 | 0.2784 | 49 |
+  | A (18 hourly) | LightGBM | 50.5% | 0.511 | 0.3146 | 49 |
+  | B (24 full) | LogReg | 50.8% | 0.511 | 0.2834 | 49 |
+  | B (24 full) | LightGBM | 50.8% | 0.511 | 0.3186 | 49 |
+  | C (4 ret lags) | LogReg | **51.7%** | **0.526** | 0.2539 | 49 |
+  | C (4 ret lags) | LightGBM | 50.7% | 0.512 | 0.3051 | 49 |
+  | **Baseline H-016 :00** | **LightGBM** | **52.7%** | **0.534** | — | **49** |
+- **Feature importance (Config B, LightGBM):**
+  - Hourly features dominate: 73.6% vs micro 15m 26.4%
+  - Top 3: ret_15m_lag4 (5.0%), r_lag_5 (4.8%), r_lag_6 (4.7%)
+  - Importancia uniformemente distribuida (4.3%-5.0%) — sin feature dominante
+- **Calibración (Config C + LogReg, mejor modelo):**
+  - LogReg produce probabilidades concentradas cerca de 50%: p5=0.360, p95=0.632
+  - Solo 18.1% de predicciones alcanzan P>60% o P<40%
+  - Calibración razonable en el rango central ([0.40-0.60]), pero se deteriora en extremos
+  - LightGBM produce probabilidades dispersas (p5=0.08, p95=0.91) pero completamente descalibradas — predice con alta confianza pero la accuracy real es ~50% en todos los bins
+- **Distribución de probabilidades (Config C + LogReg):**
+  - P>55%: 1,578 predicciones (19.2%) | ~10.4/día
+  - P>60%: 669 predicciones (8.1%) | ~4.3/día
+  - P>65%: 318 predicciones (3.9%) | ~1.9/día
+  - Pocas predicciones de alta confianza, y la calibración en esos bins es pobre
+- **Observaciones clave:**
+  1. **El modelo especializado NO supera al general.** Best AUC 0.526 (Config C + LogReg) vs H-016 :00 baseline AUC 0.534 (-0.008). La especialización en :00 empeora el resultado.
+  2. **La señal viene de autocorrelación 15m, no del contexto horario.** Config C (4 ret lags + LogReg) logra el mejor AUC (0.526), mientras Config A (18 hourly) solo da 0.508. Las features horarias no predicen la dirección del primer 15m de la hora cuando se entrena solo con datos :00.
+  3. **Añadir features empeora el modelo.** Config B (24 features) no mejora sobre Config C (4 features). El ratio features/muestras (24/240 = 0.10) es alto para la escasa señal disponible.
+  4. **LogReg >> LightGBM en Config C** (0.526 vs 0.512) — la señal es puramente lineal. LightGBM overfittea con 240 muestras de entrenamiento.
+  5. **¿Por qué H-016 :00 era mejor?** H-016 entrenaba con las 4 posiciones (~34K muestras) y evaluaba en :00. El modelo general tiene 4× más datos de entrenamiento. La "contaminación" de posiciones :15/:30/:45 no diluye la señal — al contrario, proporciona más ejemplos de la relación features → target que el modelo generaliza a :00.
+  6. **La calibración de LightGBM es un artefacto.** Predice con probabilidades extremas (6%-99%) pero la accuracy real es ~50% en todos los bins. El modelo es over-confident sin ningún skill real.
+  7. **SE ≈ 0.55%** con 8,232 muestras de test (49×168). AUC 0.526 está a ~4.7 SE de 0.5 → estadísticamente significativo (p < 0.001), pero magnitud insuficiente.
+- **Conclusiones:**
+  - **H-017 REFUTADA.** El modelo especializado en posición :00 no mejora sobre el modelo general H-016 evaluado en :00. La AUC cae de 0.534 a 0.526.
+  - **La hipótesis central era incorrecta:** la homogeneidad del dataset (solo :00) no compensa la pérdida de 3/4 de los datos de entrenamiento. El modelo general H-016 generaliza mejor porque aprende de 34K muestras en lugar de 8.6K.
+  - **Implicación fundamental:** La señal en posición :00 en H-016 no proviene de un "patrón específico de opening range" que un modelo especializado pueda capturar mejor. Proviene de la autocorrelación débil de retornos 15m, que existe en las 4 posiciones pero es ligeramente más fuerte al inicio de hora.
+  - **Config C + LogReg es el mejor modelo 15m encontrado** (AUC 0.526), pero es inferior al H-016 evaluado en :00 (0.534). La ruta más prometedora sería mejorar H-016, no especializarlo.
+- **Script:** `scripts/train_h017_hour_open.py`

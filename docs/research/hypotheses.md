@@ -279,7 +279,7 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Resultado EXP-012:** Best AUC 0.524 (Config B: Block A+B, 26 features, LightGBM, 49 folds). Config A (micro 15m solas): AUC 0.513-0.522. Config C (ret lags): AUC 0.508-0.521. Baseline: 50%. Threshold: 0.53. La primera vela de la hora (:00) alcanza AUC 0.534 — la señal se degrada hacia :45 (AUC 0.511). Hourly features dominan la importancia (64.8% vs 35.2% micro). Señal estadísticamente significativa (p<0.001, N=34K) pero magnitud insuficiente (1.8pp sobre azar).
   - **Estado:** ⏳ Inconclusa — señal débil real pero no alcanza threshold 0.53 global. Primera vela de hora (:00) marginalmente tradeable (AUC 0.534)
 
-- [ ] **H-017: Modelo especializado en la primera vela de cada hora (derivada de H-016)**
+- [x] **H-017: Modelo especializado en la primera vela de cada hora (derivada de H-016)** → ❌ EXP-013
   - **Origen:** EXP-012 (H-016) reveló que el AUC se degrada progresivamente dentro de la hora: posición :00 → AUC 0.534, :15 → 0.529, :30 → 0.521, :45 → 0.511. La señal es 2.3× más fuerte en la primera vela que en la última. H-017 explota exclusivamente este hallazgo.
   - **Idea:** Entrenar un modelo usando **únicamente los datos de la posición :00** (primera vela de cada hora) para predecir la dirección de ese período de 15 minutos. Al eliminar las 3 velas restantes, el modelo aprende con datos más limpios y homogéneos — todas las muestras comparten el mismo contexto (features horarias recién actualizadas, sin información obsoleta).
   - **Hipótesis central:** El modelo entrenado solo con posición :00 tendrá mayor AUC que el modelo general de H-016 en esa misma posición (0.534), porque:
@@ -317,7 +317,8 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Riesgo principal:** Con solo ~8.760 muestras y walk-forward, cada fold de test tiene ~168 muestras → SE ≈ 3.9%. Resultado menos robusto estadísticamente que H-016 (que tenía 34K muestras).
   - **Coste de implementación:** Muy bajo — reutilizar exactamente el script de H-016, filtrar por posición :00 y reentrenar.
   - **Prioridad:** Muy alta — es la hipótesis con mayor potencial real de todo el proyecto hasta ahora
-  - **Estado:** ⏳ Pendiente
+  - **Resultado EXP-013:** Best AUC 0.526 (Config C: 4 ret lags 15m + LogReg, 49 folds) — por debajo del baseline H-016 :00 (AUC 0.534). Config A (18 hourly solas): AUC 0.508-0.511. Config B (24 full): AUC 0.511. La especialización pierde 3/4 de los datos de entrenamiento sin ganar homogeneidad suficiente. La señal en :00 de H-016 proviene de la autocorrelación débil de retornos 15m amplificada por 4× más datos de entrenamiento, no de un patrón específico de "opening range".
+  - **Estado:** ❌ Refutada
 
 ## Refutadas
 
@@ -341,3 +342,6 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
 
 - [x] **H-015: Secuencia de velas 15m → predicción horaria (bottom-up)** → ❌ EXP-011
   - 35,040 velas 15m (365d), 7 features/vela (ret, range, body_ratio, upper/lower_wick, volume_ratio, taker_buy_ratio). Secuencias flat N=4,8,16,32. Config A (seq sola): AUC ≤ 0.506. Config B (18 base + seq): AUC ≤ 0.510. Baseline 0.513. La microestructura de 15m no predice dirección 1h. Importancia uniforme entre posiciones — sin patrón temporal.
+
+- [x] **H-017: Modelo especializado en primera vela de cada hora** → ❌ EXP-013
+  - 8,590 muestras (posición :00 only, 365d). 3 configs: A (18 hourly), B (24 full), C (4 ret lags 15m). Best AUC 0.526 (Config C + LogReg, 49 folds) — por debajo del baseline H-016 :00 (AUC 0.534). La especialización pierde 3/4 de los datos de entrenamiento sin ganar suficiente homogeneidad. La señal viene de autocorrelación 15m, no de "opening range".
