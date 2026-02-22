@@ -57,6 +57,11 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | dxy_return_1h / dxy_return_24h / dxy_volatility_24h | Macro | 003 | pequeña | ❌ | H-010. Marginal. |
 | pm_* (Polymarket) | Sentimiento | 003 | 0 | ⏳ | Solo datos recientes. Re-evaluar en 30+ días de datos reales. |
 | return_7d | Returns | — | N/A | ❌ | Null (datos insuficientes al inicio del backfill). Descartada. |
+| sequence_returns_6h | Secuencia | 004 | N/A (flat) | ❌ | H-011. 50.6% LogReg / 48.4% LightGBM. Peor que majority baseline |
+| sequence_returns_12h | Secuencia | 004 | N/A (flat) | ❌ | H-011. 48.9% / 51.5%. Sin señal |
+| sequence_returns_24h | Secuencia | 004 | Uniforme | ❌ | H-011. Mejor ventana: 52.7% LightGBM pero < 54.7% majority baseline |
+| sequence_returns_48h | Secuencia | 004 | Uniforme | ❌ | H-011. 50.5% / 50.9%. Sin señal |
+| sequence_returns_72h | Secuencia | 004 | Uniforme | ❌ | H-011. 50.7% / 49.3%. Sin señal |
 
 ## Features pendientes de evaluar
 

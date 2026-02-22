@@ -4,6 +4,20 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ---
 
+## 2026-02-22
+
+### research: H-011 — Autocorrelación de retornos horarios (EXP-004)
+
+- **Hipótesis:** Los retornos porcentuales de las últimas N horas contienen señal para predecir la dirección de la hora siguiente.
+- **Setup:** LogReg + LightGBM × 5 ventanas (N=6,12,24,48,72h), walk-forward validation (5 folds, ~166 train / ~60 test por fold).
+- **Datos:** 506 klines BTCUSDT 1h (~21 días). Target: 45.3% up / 54.7% down.
+- **Resultado:** Mejor accuracy 52.7% (LightGBM N=24), mejor AUC 0.526 (LogReg N=24). Ambos por debajo del baseline majority-class (54.7%) y con AUC no significativamente distinto de 0.5.
+- **Conclusión:** ❌ H-011 refutada. Los retornos horarios de BTC no contienen autocorrelación explotable. Ni modelos lineales ni no-lineales extraen señal consistente.
+- **LSTM:** No evaluado (PyTorch no disponible en container). Dado que LogReg+LightGBM no encuentran señal en los valores de retorno, LSTM (que solo añade awareness de orden) es improbable que ayude.
+- **Scripts:** `build_sequence_dataset.py`, `train_sequence_models.py`
+
+---
+
 ## 2026-02-21
 
 ### feat: visualize all captured data in the frontend

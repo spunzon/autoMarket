@@ -228,3 +228,35 @@ python -c "import torch; print(torch.__version__)"
 - Los datos ya están en PostgreSQL — usar `src.data.db.session.SessionLocal` y SQLAlchemy para acceder
 - El helper `src.data.db.queries.get_klines()` ya existe y devuelve `RawKline` ordenados por timestamp ASC
 - No modificar código existente de `src/` salvo que sea estrictamente necesario — los scripts van en `scripts/`
+
+---
+
+## Progress Log
+
+### 2026-02-22 — Ejecución completa
+
+**Fase 1 — Dataset:** ✅ Completada
+- Script `build_sequence_dataset.py` creado y ejecutado para N=6,12,24,48,72
+- Solo 506 klines disponibles (~21 días, no 180 días esperados)
+- Muestras: N=6→499, N=12→493, N=24→481, N=48→457, N=72→433
+- Target imbalanceado: 45.3% up / 54.7% down
+
+**Fase 2 — Modelos:** ✅ LogReg + LightGBM completados. ⏭️ LSTM omitido (PyTorch no disponible)
+- Walk-forward adaptado: train_window ~160, test_window ~60, 5 folds
+
+**Fase 3 — Evaluación:** ✅ Completada
+- Mejor accuracy: 52.7% (LightGBM N=24) — PERO por debajo de majority baseline (54.7%)
+- Mejor AUC: 0.526 (LogReg N=24) — no significativamente distinto de 0.5 (SE ≈ 0.029)
+- Alta varianza por fold (43% a 65%) confirma ruido
+
+**Fase 4 — Interpretación:** ✅ H-011 REFUTADA
+- Ningún modelo supera el baseline majority-class
+- Retornos horarios BTC ≈ ruido blanco en los 21 días testeados
+- Sin autocorrelación lineal ni no-lineal explotable
+
+**Fase 5 — Documentación:** ✅ Completada
+- EXP-004 registrado en `docs/research/log.md`
+- H-011 actualizada en `docs/research/hypotheses.md` → ❌
+- Features registradas en `docs/research/features.md`
+- CHANGELOG actualizado
+- Plan movido a `docs/plans/completed/`

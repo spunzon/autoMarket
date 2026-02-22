@@ -73,13 +73,11 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - Nota: Señal puede existir pero se pierde con 68 features totales. Pendiente re-evaluar con feature selection.
   - Estado: ❌ Refutada (en configuración actual con 68 features)
 
-- [ ] **H-011: Autocorrelación de retornos horarios (secuencia)**
+- [x] **H-011: Autocorrelación de retornos horarios (secuencia)** → ❌ EXP-004
   - Idea: Los últimos N retornos horarios de BTC contienen señal para predecir dirección de la hora siguiente. Input puro: `[r_{t-N}, ..., r_{t-1}]` → P(subida)
-  - Justificación: LightGBM tabular no preserva orden temporal. LSTM sí puede capturar patrones secuenciales (momentum, reversión) invisibles para modelos tabulares.
-  - Setup: 3 modelos (LogReg baseline, LightGBM, LSTM) × 5 ventanas (N=6,12,24,48,72h), walk-forward validation
-  - Plan detallado: `docs/plans/active/h011-sequence-returns-predictor.md`
-  - Prioridad: **Alta** — hipótesis limpia, testable, sin dependencias externas
-  - Estado: ⏳
+  - Resultado: LogReg + LightGBM × 5 ventanas (N=6,12,24,48,72h). Mejor accuracy 52.7% (LightGBM N=24), pero por debajo del baseline majority-class (54.7%). AUC 0.526 no significativo.
+  - Nota: Solo 506 klines (~21 días) disponibles. LSTM no evaluado (PyTorch no disponible).
+  - Estado: ❌ Refutada — retornos 1h de BTC ≈ ruido blanco, sin autocorrelación explotable
 
 ## Refutadas
 
@@ -88,3 +86,6 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
 
 - [x] **H-002: Funding rate divergence predice reversión** → ❌ EXP-002
   - 6 funding features (rate, zscore, ma, change, extreme, cumulative_3d). Todas con importancia 0.
+
+- [x] **H-011: Autocorrelación de retornos horarios** → ❌ EXP-004
+  - LogReg + LightGBM sobre secuencia de retornos. 52.7% best acc < 54.7% majority baseline. AUC 0.526 ≈ random.

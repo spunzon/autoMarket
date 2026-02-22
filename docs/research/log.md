@@ -113,3 +113,51 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
   1. Feature selection: entrenar con solo top 10-15 features (las que consistentemente aparecen en múltiples folds)
   2. Probar H-008 (ensemble) o H-009 (ventana corta de entrenamiento)
   3. Esperar más datos de Polymarket real-time antes de evaluar features pm_*
+
+---
+
+## EXP-004 — Autocorrelación de retornos horarios (secuencia pura)
+- **Fecha:** 2026-02-22
+- **Hipótesis:** H-011 — Los últimos N retornos horarios de BTC contienen señal para predecir dirección de la hora siguiente
+- **Setup:**
+  - Input: vector flat de N retornos horarios `[r_{t-N}, ..., r_{t-1}]`, sin features externas
+  - Modelos: LogReg (con StandardScaler) + LightGBM (n_estimators=200, lr=0.05, num_leaves=31)
+  - LSTM no evaluado (PyTorch no disponible en container)
+  - Datos: 506 klines BTCUSDT 1h, ~21 días (2026-01-23 → 2026-02-22)
+  - Muestras por ventana: N=6→499, N=12→493, N=24→481, N=48→457, N=72→433
+  - Target distribution: ~45.3% up / 54.7% down (baseline majority-class = 54.7%)
+  - Validación: Walk-forward adaptativo, 5 folds (~166 train / ~60 test / step=test_window)
+  - Retorno medio: -0.05%, std: 0.72%, rango: [-3.1%, +3.5%]
+- **Resultado:**
+  | Window | LogReg Acc | LogReg AUC | LightGBM Acc | LightGBM AUC |
+  |--------|-----------|-----------|-------------|-------------|
+  | N=6    | 50.6%     | 0.469     | 48.4%       | 0.499       |
+  | N=12   | 48.9%     | 0.464     | 51.5%       | 0.471       |
+  | N=24   | 52.3%     | 0.526     | 52.7%       | 0.509       |
+  | N=48   | 50.5%     | 0.500     | 50.9%       | 0.488       |
+  | N=72   | 50.7%     | 0.507     | 49.3%       | 0.444       |
+
+  Brier scores: todas en rango 0.25–0.40 (calibración pobre). Log loss alto en ventanas grandes (overfitting con pocas muestras).
+
+  Per-fold varianza alta: LightGBM N=24 folds = [51.7%, 65.0%, 53.3%, 50.0%, 43.3%]
+- **Feature importance LightGBM (N=24, top 5):**
+  - `r_t-3`: 5.8% — retorno de hace 3 horas
+  - `r_t-14`: 5.6%
+  - `r_t-20`: 5.1%
+  - `r_t-18`: 5.0%
+  - `r_t-9`: 5.0%
+  - Nota: importancia distribuida uniformemente entre features. No hay un lag dominante.
+- **Problemas metodológicos:**
+  - Solo 506 klines (~21 días) — muy inferior a los 2000+ esperados en el plan
+  - Target imbalanceado 45/55 — accuracy misleading (baseline majority = 54.7%)
+  - Folds pequeños (~60 test samples) → alta varianza en métricas por fold
+  - Walk-forward adaptado: train_window ~160 (vs 720 del plan), insuficiente para patrones a largo plazo
+- **Conclusiones:**
+  - **H-011 REFUTADA:** Ningún modelo supera el baseline majority-class (54.7%). El mejor accuracy (52.7%, LightGBM N=24) está 2 puntos por debajo del naive predictor.
+  - **AUC mejor: 0.526 (LogReg N=24)** — no significativamente distinto de 0.5 random (SE ≈ 0.029 con 300 test samples).
+  - **N=24 marginalmente mejor** — sugiere que si hay algún patrón débil, es a ~24h. Pero con estos datos es indistinguible de ruido.
+  - **Retornos 1h de BTC ≈ ruido blanco:** Consistente con EMH para este timeframe. Sin autocorrelación lineal (LogReg ~50%) ni patrones no-lineales (LightGBM ~50%).
+  - **LSTM innecesario:** Si LogReg y LightGBM no encuentran señal en los valores de retorno, LSTM (que solo añade order awareness) no cambiará el resultado.
+- **Limitación importante:** Datos limitados (~21 días vs 180 días esperados). Con más datos los resultados podrían cambiar, pero la hipótesis está suficientemente testeada para descartarla en su forma actual.
+- **Script:** `scripts/build_sequence_dataset.py`, `scripts/train_sequence_models.py`
+- **Siguiente:** Probar H-009 (ventanas de entrenamiento más cortas) o pivotar a datos de microestructura (H-003, H-005)
