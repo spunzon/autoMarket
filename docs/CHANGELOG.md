@@ -6,6 +6,22 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-22
 
+### research: H-009 — Feature Selection + Short Training Window (EXP-005/006)
+
+- **EXP-005 (Parte A):** Feature selection agresivo — 18 features seleccionadas (12 pipeline + 6 lagged returns) vs 68 originales.
+  - LogReg: 50.9% acc, 0.514 AUC | LightGBM: 50.8% acc, 0.508 AUC (22 folds, 4,146 muestras)
+  - Mejora vs EXP-003 baseline (48.8%/0.500). `regime_transition_prob` es feature #1 (6.7%).
+- **EXP-006 (Parte B):** Ventana de entrenamiento 240h vs 720h con las 18 features seleccionadas.
+  - **LightGBM 240h: 52.7% acc, 0.528 AUC** — mejor resultado global del proyecto.
+  - Ventana corta beneficia a LightGBM (+1.9pp acc) pero no a LogReg.
+- **Conclusión:** H-009 parcialmente confirmada. Feature selection + ventana corta mejoran marginalmente, pero no cruzan 53% acc / 0.55 AUC para edge tradeable.
+- **Script:** `scripts/train_h009_feature_selection.py`
+
+### data: Feature backfill completo 180 días
+
+- Re-ejecutado `backfill_features.py`: 4,153 feature rows computadas (931s, 4.5 rows/s)
+- Datos: 2025-09-02 → 2026-02-22, target 50.0%/50.0% perfectamente balanceado
+
 ### data: Backfill completo 180 días
 
 - Ejecutado backfill de 180 días para todas las fuentes de datos:

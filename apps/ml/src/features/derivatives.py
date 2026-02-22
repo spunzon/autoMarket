@@ -98,7 +98,7 @@ def compute_derivatives_features(
         if not recent.empty and "notional" in recent.columns:
             notional = recent["notional"].fillna(0).values
             result["liq_volume_1h"] = float(np.sum(notional))
-            result["liq_count_1h"] = int(len(recent))
+            result["liq_count_1h"] = len(recent)
 
             if "side" in recent.columns and len(recent) > 0:
                 buy_mask = recent["side"].str.upper() == "BUY"

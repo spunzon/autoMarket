@@ -180,3 +180,69 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
   - **LSTM:** Dado que la señal es lineal (LogReg > LightGBM), LSTM no aportaría.
 - **Script:** `scripts/build_sequence_dataset.py`, `scripts/train_sequence_models.py`
 - **Siguiente:** La señal de autocorrelación corta (N=6) podría integrarse como feature complementaria. Probar H-009 (ventanas de entrenamiento más cortas) o feature selection con las top features de EXP-001/003.
+
+---
+
+## EXP-005 — Feature Selection Agresivo (H-009 Parte A)
+- **Fecha:** 2026-02-22
+- **Hipótesis:** H-009 — Feature selection agresivo (18 features vs 68) mejora el modelo al reducir el ratio features/muestras
+- **Setup:**
+  - Modelos: LogReg (StandardScaler) + LightGBM (parámetros por defecto)
+  - Features seleccionadas (12 pipeline + 6 lags = 18 total):
+    - **Top 10 de EXP-001:** buy_sell_divergence, trades_per_minute, volume_ratio_4h, distance_to_low_24h, volatility_1h, return_1h, return_12h, volume_ratio_1h, return_4h, buy_sell_ratio
+    - **EXP-001 complemento:** distance_to_high_24h
+    - **EXP-002 señal:** regime_transition_prob (#5 en EXP-002)
+    - **EXP-004 lags:** r_lag_1..r_lag_6 (retornos horarios rezagados, AUC 0.531 en EXP-004)
+  - Datos: 4,146 muestras etiquetadas, BTCUSDT 1h, 180 días
+  - Validación: Walk-forward, **22 folds** (720 train / 168 test / 168 step, min_train=336)
+  - Target: 2,072 up (50.0%) / 2,074 down (50.0%) — perfectamente balanceado
+  - Ratio features/muestras: 18/720 = 0.025 (vs 68/720 = 0.094 en EXP-003)
+- **Resultado:**
+  | Modelo | Accuracy | ROC-AUC | Brier | Log Loss |
+  |--------|----------|---------|-------|----------|
+  | LogReg | **50.9%** | **0.514** | **0.259** | 0.715 |
+  | LightGBM | 50.8% | 0.508 | 0.295 | 0.815 |
+  | EXP-003 baseline | 48.8% | 0.500 | 0.295 | 0.810 |
+- **Feature importance (LightGBM, full data):**
+  - `regime_transition_prob`: 6.7% (#1) — valida H-001
+  - `r_lag_6`: 6.6%, `r_lag_5`: 6.5%, `trades_per_minute`: 6.3%
+  - Importancia relativamente uniforme (4.4%-6.7%) — no hay feature dominante
+- **Per-fold varianza:** LogReg rango [45.8%–57.1%], LightGBM rango [42.9%–55.4%]
+- **Conclusiones:**
+  - Feature selection mejora sobre baseline de 68 features (+2.1pp accuracy, +0.014 AUC)
+  - LogReg calibra mejor que LightGBM (Brier 0.259 vs 0.295)
+  - regime_transition_prob es la feature #1 → H-001 validada como señal contribuyente
+  - Lagged returns integrados con éxito como features complementarias
+  - La mejora es marginal — no cruza umbrales de 53% acc o 0.55 AUC
+- **Script:** `scripts/train_h009_feature_selection.py`
+
+---
+
+## EXP-006 — Ventana de Entrenamiento Corta (H-009 Parte B)
+- **Fecha:** 2026-02-22
+- **Hipótesis:** H-009 — Ventana de entrenamiento de 240h (~10 días) captura mejor el régimen actual que 720h (~30 días)
+- **Setup:**
+  - Modelos: LogReg + LightGBM (mismos parámetros que EXP-005)
+  - Features: Las 18 seleccionadas en EXP-005
+  - Datos: 4,146 muestras (mismo dataset que EXP-005)
+  - Validación: Walk-forward, **22 folds** (test=168, step=168, min_train=336)
+  - Variable: train_window = 240h vs 720h
+- **Resultado:**
+  | Modelo | Window | Accuracy | ROC-AUC | Brier | Log Loss |
+  |--------|--------|----------|---------|-------|----------|
+  | LogReg | 240h | 51.1% | 0.512 | 0.273 | 0.767 |
+  | **LightGBM** | **240h** | **52.7%** | **0.528** | 0.311 | 0.893 |
+  | LogReg | 720h | 50.9% | 0.514 | 0.259 | 0.715 |
+  | LightGBM | 720h | 50.8% | 0.508 | 0.295 | 0.815 |
+- **Observaciones:**
+  - **LightGBM mejora con ventana corta:** +1.9pp accuracy (52.7% vs 50.8%), +0.020 AUC (0.528 vs 0.508)
+  - **LogReg estable:** Accuracy similar (51.1% vs 50.9%), AUC ligeramente menor (0.512 vs 0.514)
+  - **Trade-off calibración:** Ventana corta → peor Brier/LogLoss (modelo más agresivo, menos calibrado)
+  - **Mejor combinación global:** LightGBM + 240h window = 52.7% acc, 0.528 AUC
+- **Conclusiones:**
+  - **H-009 PARCIALMENTE CONFIRMADA:** Ventanas cortas benefician a LightGBM (+1.9pp acc, +0.020 AUC) pero no a LogReg
+  - La ventana corta permite a LightGBM adaptarse a regímenes cambiantes — con 240 muestras de entrenamiento y 18 features, el ratio features/muestras (18/240=0.075) sigue siendo manejable
+  - Sin embargo, la calibración empeora (Brier más alto) — el modelo es más confiado pero no más preciso en probabilidades
+  - **No cruza umbral de 53% accuracy ni 0.55 AUC** — mejora insuficiente para edge tradeable
+- **Script:** `scripts/train_h009_feature_selection.py`
+- **Siguiente:** Considerar H-008 (ensemble), o probar regularización más fuerte (L1/L2 en LogReg, mayor min_child_samples en LightGBM). La señal parece genuina pero débil — puede necesitar más datos (>6 meses) o features de mayor resolución temporal.

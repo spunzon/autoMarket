@@ -43,7 +43,7 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | funding_rate_change | Derivados | 002 | #0 | ❌ | Nueva en EXP-002. Sin señal |
 | funding_extreme | Derivados | 002 | #0 | ❌ | Nueva en EXP-002. Sin señal |
 | funding_cumulative_3d | Derivados | 002 | #0 | ❌ | Nueva en EXP-002. Sin señal |
-| regime_transition_prob | Estructura | 002/003 | pequeña | 🧪 | HMM 3 estados. Pequeña importancia en EXP-003. Necesita más datos |
+| regime_transition_prob | Estructura | 002/003/005 | **#1 (6.7%)** | 🧪 | HMM 3 estados. #5 en EXP-002, **#1 en EXP-005** (18 features). Señal contribuyente. |
 | regime_max_prob | Estructura | 002/003 | pequeña | 🧪 | |
 | regime_low_vol_prob | Estructura | 002/003 | pequeña | 🧪 | |
 | regime_high_vol_prob | Estructura | 002/003 | pequeña | 🧪 | |
@@ -62,12 +62,14 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | sequence_returns_24h | Secuencia | 004 | Uniforme | ❌ | H-011. Mejor ventana: 52.7% LightGBM pero < 54.7% majority baseline |
 | sequence_returns_48h | Secuencia | 004 | Uniforme | ❌ | H-011. 50.5% / 50.9%. Sin señal |
 | sequence_returns_72h | Secuencia | 004 | Uniforme | ❌ | H-011. 50.7% / 49.3%. Sin señal |
+| r_lag_1..r_lag_6 (como features) | Lagged returns | 005 | 5.3-6.6% | 🧪 | H-009/H-011. Integrados como features en set seleccionado. Contribuyen señal complementaria. |
+| selected_18_features | Meta/combinación | 005/006 | — | 🧪 | H-009. 12 pipeline + 6 lags. 50.9% LogReg (720h), **52.7% LightGBM (240h)**. Mejor que 68-feature baseline. |
 
 ## Features pendientes de evaluar
 
 | Feature candidata | Categoría | Hipótesis | Estado |
 |-------------------|-----------|-----------|--------|
 | Order flow imbalance | Microestructura | H-003 | ⏳ |
-| Feature selection (top 10) | Meta | H-009 | ⏳ Prioritario |
+| Feature selection (top 18) | Meta | H-009 | ✅ Probado (EXP-005/006). Mejora marginal. |
 | Ensemble models | Modelo | H-008 | ⏳ |
-| Shorter train window (240h) | Parámetro | H-009 | ⏳ |
+| Shorter train window (240h) | Parámetro | H-009 | ✅ Probado (EXP-006). LightGBM +1.9pp con 240h. |

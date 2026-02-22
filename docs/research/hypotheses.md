@@ -12,7 +12,7 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - Idea: HMM de 2-3 estados (bull/bear/sideways) sobre returns + volatilidad, usado como feature categórica
   - Justificación: Un modelo único promedia dinámicas opuestas (momentum vs reversión). El régimen separa contextos.
   - Prioridad: **Alta** — bajo coste de implementar, potencialmente alto impacto
-  - Estado: ⏳ — EXP-002 muestra importancia (#5 regime_transition_prob) pero datos insuficientes para confirmar
+  - Estado: ⏳ — EXP-002 (#5), EXP-005 (**#1** con 6.7% importancia en 18 features). Señal contribuyente confirmada, pero modelo global aún marginal.
   - Implementación: `src/features/regime.py` (GaussianHMM 3 estados, diag covariance)
 
 - [x] **H-002: Funding rate divergence predice reversión** → ❌ EXP-002
@@ -61,11 +61,12 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - Prioridad: **Media** — alto potencial pero alto coste de implementación
   - Estado: ⏳
 
-- [ ] **H-009: Ventanas de entrenamiento más cortas**
-  - Idea: Probar train_window de 240h (~10 días) vs nuestros 720h (~30 días)
-  - Justificación: Paper usa rolling window de 10 días con buenos resultados. Ventanas cortas capturan régimen actual mejor.
-  - Prioridad: **Alta** — trivial de probar, solo cambiar parámetro
-  - Estado: ⏳
+- [x] **H-009: Feature selection agresivo + ventanas de entrenamiento más cortas** → ⏳ EXP-005/006
+  - Idea: (A) Reducir de 68 a 18 features seleccionadas. (B) Probar train_window=240h vs 720h.
+  - **Resultado Parte A (EXP-005):** 18 features → LogReg 50.9%/0.514 AUC, LightGBM 50.8%/0.508 AUC. Mejora vs EXP-003 baseline (48.8%/0.500). regime_transition_prob es feature #1.
+  - **Resultado Parte B (EXP-006):** LightGBM 240h → **52.7%/0.528 AUC** (mejor resultado global). LogReg estable ~51%.
+  - **Conclusión:** Feature selection mejora el modelo (+2pp). Ventana corta beneficia a LightGBM (+1.9pp más). Pero no cruza 53% acc ni 0.55 AUC — señal marginal.
+  - Estado: ⏳ Parcialmente confirmada — mejora real pero insuficiente para edge tradeable
 
 - [x] **H-010: Cross-asset features (ETH, S&P 500, DXY, oro)** → ❌ EXP-003
   - Idea: Usar precio/returns de activos correlacionados como features.
