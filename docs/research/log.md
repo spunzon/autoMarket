@@ -345,3 +345,55 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
   - **Los indicadores técnicos clásicos están completamente arbitrados** en BTC/USDT horario. No importa cuántos datos se acumulen — la señal no existe.
   - **Siguiente paso:** Abandonar la búsqueda de señal en features técnicas estándar. Explorar: (1) datos alternativos (on-chain, sentiment real-time), (2) granularidad diferente (5min, 4h), (3) conditional strategies (solo operar en regímenes específicos), o (4) replantear si el problema BTC 1h up/down es predecible con la información disponible.
 - **Script:** `scripts/train_h009_feature_selection.py`
+
+---
+
+## EXP-009 — HMM 3-State Trend Regime (H-012)
+- **Fecha:** 2026-02-22
+- **Hipótesis:** H-012 — Un HMM de 3 estados entrenado sobre retornos horarios (no volatilidad) captura dinámicas alcista/lateral/bajista que mejoran el modelo de predicción.
+- **Setup:**
+  - HMM: `GaussianHMM(n_components=3, covariance_type='full', n_iter=300)` de hmmlearn
+  - Input HMM: retornos horarios `return_1h` (no volatilidad como H-001)
+  - Walk-forward HMM: refit cada 24h usando solo datos pasados, predict_proba con ventana de 720h
+  - Estados ordenados por media de retornos: 0=bajista, 1=lateral, 2=alcista
+  - 8 features generadas: `regime3_bull/bear/side_prob`, `regime3_current`, `regime3_transition_bull_bear/bear_bull`, `regime3_persistence`, `regime3_confidence`
+  - Datos: 8,592 rows, 8,423 usables tras filtrar NaN (target 50.0% up/down)
+  - Validación: walk-forward 48 folds (240h train / 168h test / 168h step, min_train=336)
+  - Modelos: LogReg + LightGBM
+  - **Config A:** 11 pipeline (sin regime_transition_prob) + 6 lags + 8 regime3 = 25 features
+  - **Config B:** 8 regime3 features solas (señal pura)
+  - **Config C:** 12 pipeline + 6 lags + 8 regime3 = 26 features (ablation)
+  - Baseline: EXP-008 (50.7% acc, 0.513 AUC, 49 folds)
+- **Resultado:**
+  | Config | Modelo | Accuracy | ROC-AUC | Brier | Folds |
+  |--------|--------|----------|---------|-------|-------|
+  | A (replace) | LogReg | 50.2% | 0.505 | 0.2933 | 48 |
+  | A (replace) | LightGBM | 50.8% | 0.509 | 0.3200 | 48 |
+  | B (regime3 only) | LogReg | 48.6% | 0.490 | 0.2743 | 48 |
+  | B (regime3 only) | LightGBM | 49.6% | 0.493 | 0.3005 | 48 |
+  | C (ablation) | LogReg | 50.7% | 0.508 | 0.2960 | 48 |
+  | C (ablation) | LightGBM | 50.4% | 0.507 | 0.3211 | 48 |
+  | **Baseline EXP-008** | **LightGBM** | **50.7%** | **0.513** | **0.315** | **49** |
+- **Verificación cualitativa (HMM 3 estados):**
+  - State 0 (Bearish): 595 hours (7.1%), mean_ret=-0.1276%
+  - State 1 (Sideways): 4,185 hours (49.7%), mean_ret=-0.0163%
+  - State 2 (Bullish): 3,644 hours (43.3%), mean_ret=+0.0328%
+  - Los estados SÍ se ordenan correctamente (bearish < sideways < bullish por media de retornos)
+  - Distribución muy desbalanceada: bearish solo 7.1% del tiempo, la mayoría es sideways/bullish
+- **Feature importance (Config A, LightGBM):**
+  - Las 8 features regime3 se sitúan al final del ranking (2.6%-3.5% importancia cada una)
+  - `regime3_persistence` la más usada (3.5%), `regime3_current` casi sin uso (0.1%)
+  - Las features de precio/volumen/lags dominan (4.0%-5.7% cada una)
+- **Observaciones clave:**
+  1. **Ninguna configuración supera el baseline EXP-008.** El mejor resultado (Config A + LightGBM: 0.509 AUC) está por debajo del baseline (0.513 AUC).
+  2. **Config B (regime3 solas) es peor que el azar:** 48.6% acc, 0.490 AUC. Las 8 features de régimen de tendencia no contienen señal predictiva standalone.
+  3. **Config C (ablation) tampoco mejora:** Añadir 8 features de régimen a las 18 base no aporta señal. 0.507-0.508 AUC vs 0.513 baseline.
+  4. **El HMM funciona cualitativamente** (estados bien separados por retorno medio) pero la información de régimen no predice la dirección de la hora siguiente.
+  5. **Distribución desbalanceada de estados:** El estado bajista solo ocurre 7.1% del tiempo, lo que reduce su utilidad como feature discriminante.
+  6. **Consistente con EXP-008:** Confirma que las features derivadas de indicadores técnicos y modelos no supervisados sobre precio/retornos no predicen BTC 1h direction. La señal simplemente no existe en estos datos.
+- **Conclusiones:**
+  - **H-012 REFUTADA.** El HMM 3 estados de tendencia sobre retornos horarios no mejora el modelo de predicción.
+  - Las probabilidades de estado y transición del HMM son descriptivas (caracterizan correctamente el régimen actual) pero no predictivas (no anticipan la dirección de la hora siguiente).
+  - El hecho de que `regime_transition_prob` del HMM original (H-001) fuera la feature #1 en EXP-005 no se traduce en poder predictivo real — era correlación espuria que desaparece con más datos (confirmado en EXP-008).
+  - **H-014 (conditional modeling por régimen) pierde su prerrequisito:** sin señal de régimen predictiva, entrenar modelos separados por régimen no tiene sentido.
+- **Script:** `scripts/train_h012_regime3.py`

@@ -6,6 +6,18 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-22
 
+### research: H-012 — HMM 3-State Trend Regime (EXP-009)
+
+- **EXP-009:** HMM 3 estados entrenado sobre retornos horarios (no volatilidad como H-001) con walk-forward (refit cada 24h). 8 features generadas: probabilidades de estado (bull/bear/side), estado actual, transiciones (bull→bear, bear→bull), persistencia, confianza.
+  - **Config A** (replace regime_transition_prob + 8 regime3 = 25f): LogReg 50.2%/0.505, LightGBM 50.8%/0.509 AUC
+  - **Config B** (regime3 solas = 8f): LogReg 48.6%/0.490, LightGBM 49.6%/0.493 AUC — peor que azar
+  - **Config C** (18 base + 8 regime3 = 26f): LogReg 50.7%/0.508, LightGBM 50.4%/0.507 AUC
+  - Baseline EXP-008: 50.7%/0.513 AUC (49 folds). Ninguna config lo supera.
+- **Verificación cualitativa:** Estados correctamente ordenados (bearish -0.13%, sideways -0.02%, bullish +0.03%). Distribución desbalanceada: bearish solo 7.1%.
+- **Conclusión:** H-012 **REFUTADA**. El régimen de tendencia HMM 3 estados es descriptivo pero no predictivo para BTC 1h. Las probabilidades de estado no anticipan la dirección de la hora siguiente. H-014 (conditional modeling por régimen) pierde su prerrequisito.
+- **Script:** `scripts/train_h012_regime3.py`
+- **Implementación:** `src/features/regime.py` — función `compute_regime3_trend_features()` añadida
+
 ### docs: Informe completo de investigación autoMarket
 
 - Generado `docs/INFORME_INVESTIGACION.md` — informe exhaustivo de toda la investigación del proyecto

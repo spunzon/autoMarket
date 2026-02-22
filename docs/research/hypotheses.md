@@ -79,7 +79,7 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Resultado re-run (180d, 4,320 klines, 23 folds):** LogReg N=6 → 52.2% acc, AUC 0.531 sobre baseline 50.1%. Señal débil pero consistente (lineal, corto plazo ~6h). Marginalmente significativo (p≈0.01 una cola, ~0.10 tras Bonferroni).
   - Estado: ⏳ Inconclusa — señal débil real pero insuficiente sola para trading. Evaluar como feature complementaria.
 
-- [ ] **H-012: HMM 3 estados de tendencia (alcista / lateral / bajista)**
+- [x] **H-012: HMM 3 estados de tendencia (alcista / lateral / bajista)** → ❌ EXP-009
   - **Idea:** Entrenar un Hidden Markov Model con 3 estados latentes sobre los retornos horarios de BTC, para que el algoritmo descubra estados que correspondan a mercado alcista, lateral y bajista. Usar las probabilidades de cada estado (y la probabilidad de transición entre ellos) como features para el modelo de predicción principal.
   - **Diferencia con H-001 (HMM 2 estados de volatilidad):** H-001 usó un HMM entrenado sobre volatilidad, detectando estados de alta/baja agitación. H-012 se entrena sobre **retornos** y usa **3 estados**, capturando la *dirección* del mercado, no solo su intensidad. Son modelos fundamentalmente distintos.
   - **Justificación teórica:**
@@ -112,7 +112,8 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Riesgo principal:** Los 3 estados HMM pueden no corresponder a las dinámicas alcista/lateral/bajista que intuimos. Requiere verificación cualitativa post-entrenamiento.
   - **Coste de implementación:** Bajo-medio. El código base HMM ya existe, hay que extenderlo de 2 a 3 estados y cambiar la variable de entrenamiento (retornos en lugar de volatilidad).
   - **Prioridad:** Alta
-  - **Estado:** ⏳ Pendiente
+  - **Resultado EXP-009:** Best AUC 0.509 (Config A + LightGBM, 48 folds) — por debajo del baseline 0.513. Config B (regime3 solas): AUC 0.490-0.493 (peor que azar). El HMM identifica estados cualitativamente correctos (bearish 7.1%, sideways 49.7%, bullish 43.3%) pero no predice la hora siguiente.
+  - **Estado:** ❌ Refutada
 
 - [ ] **H-013: Exponente de Hurst como medida de memoria del mercado**
   - **Idea:** Calcular el exponente de Hurst en ventanas rodantes de los retornos horarios de BTC. El exponente H mide si la serie temporal tiene "memoria": si H > 0.5 el mercado tiene momentum (lo que sube tiende a seguir subiendo), si H < 0.5 tiene reversión a la media (lo que sube tiende a bajar), y si H ≈ 0.5 es un paseo aleatorio sin memoria. Usar H y sus derivadas como features del modelo.
@@ -190,7 +191,7 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - **Riesgo principal:** Con 365 días y 3 regímenes, cada modelo puede tener solo ~1,200-2,000 muestras de entrenamiento por fold — ratio features/muestras problemático de nuevo.
   - **Coste de implementación:** Alto — requiere modificar el pipeline de entrenamiento completo, implementar el router, gestionar la validación walk-forward de dos modelos en cascada.
   - **Prioridad:** Media (solo tiene sentido si H-012 funciona)
-  - **Estado:** 🔒 Bloqueada hasta confirmar H-012 o H-013
+  - **Estado:** 🔒 Bloqueada — H-012 refutada (EXP-009). Depende de H-013.
 
 ## Refutadas
 
@@ -205,3 +206,6 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
 
 - [ ] **H-011: Autocorrelación de retornos horarios** → ⏳ EXP-004 (re-run 180d)
   - Re-run con 4,320 klines: LogReg N=6 → 52.2% acc, AUC 0.531 (baseline 50.1%). Señal débil, inconclusa.
+
+- [x] **H-012: HMM 3 estados de tendencia** → ❌ EXP-009
+  - HMM 3 estados sobre retornos horarios (no volatilidad). 8 features (probabilidades de estado, transiciones, persistencia, confianza). Config A (replace): AUC 0.509, Config B (solo): AUC 0.490-0.493, Config C (ablation): AUC 0.507-0.508. Todo por debajo del baseline 0.513. El régimen de mercado es descriptivo pero no predictivo para BTC 1h.

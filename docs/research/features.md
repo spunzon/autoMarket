@@ -71,6 +71,14 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | ofi_momentum | Microestructura | 007 | 4.2% (combined) | ❌ | H-003. ofi_15m - ofi_60m. Sin señal adicional. |
 | ofi_extreme | Microestructura | 007 | 0.1% (combined) | ❌ | H-003. Binaria (ofi_5m >0.7 o <0.3). Casi sin uso. |
 | volume_spike | Microestructura | 007 | 4.5% (combined) | ❌ | H-003. Vol última vela / media 12 velas. Sin señal adicional. |
+| regime3_bull_prob | Estructura/HMM | 009 | 2.8% | ❌ | H-012. P(estado alcista) HMM 3 estados trend. Sin señal predictiva. |
+| regime3_bear_prob | Estructura/HMM | 009 | 3.0% | ❌ | H-012. P(estado bajista). Sin señal. |
+| regime3_side_prob | Estructura/HMM | 009 | 3.4% | ❌ | H-012. P(estado lateral). Sin señal. |
+| regime3_current | Estructura/HMM | 009 | 0.1% | ❌ | H-012. Estado más probable (0/1/2). Casi sin uso por LightGBM. |
+| regime3_transition_bull_bear | Estructura/HMM | 009 | 3.1% | ❌ | H-012. P(transición alcista→bajista). Sin señal. |
+| regime3_transition_bear_bull | Estructura/HMM | 009 | 3.0% | ❌ | H-012. P(transición bajista→alcista). Sin señal. |
+| regime3_persistence | Estructura/HMM | 009 | 3.5% | ❌ | H-012. P(mantenerse en estado actual). Más usada de las 8, sin edge. |
+| regime3_confidence | Estructura/HMM | 009 | 2.6% | ❌ | H-012. 1-entropía normalizada. Sin señal. |
 
 ## Features pendientes de evaluar
 
@@ -80,3 +88,4 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | Feature selection (top 18) | Meta | H-009 | ✅ Probado (EXP-005/006). Mejora marginal. |
 | Ensemble models | Modelo | H-008 | ⏳ |
 | Shorter train window (240h) | Parámetro | H-009 | ✅ Probado (EXP-006). LightGBM +1.9pp con 240h. |
+| HMM 3-state trend regime (8 features) | Estructura | H-012 | ❌ Probado (EXP-009). AUC 0.509 < baseline 0.513. Sin señal. |
