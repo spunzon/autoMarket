@@ -6,6 +6,13 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-22
 
+### docs: Informe completo de investigación autoMarket
+
+- Generado `docs/INFORME_INVESTIGACION.md` — informe exhaustivo de toda la investigación del proyecto
+- 12 secciones: resumen ejecutivo, contexto, arquitectura, fuentes de datos, feature engineering, metodología de validación, 8 experimentos detallados, progresión del conocimiento, hallazgos fundamentales, líneas futuras, reflexión sobre eficiencia de mercado, conclusiones
+- Cubre EXP-001 a EXP-008, H-000 a H-011, 77 features evaluadas, 10 fuentes de datos
+- Diseñado para procesamiento por NotebookLM (presentación e infografía)
+
 ### research: EXP-008 — Re-run best model with 365d data
 
 - **EXP-008:** Re-run of EXP-006 (best result: LightGBM 240h, 52.7% acc, 0.528 AUC) with 365 days of data (~8,585 samples, 49 folds) instead of 180 days (4,146 samples, 22 folds).
