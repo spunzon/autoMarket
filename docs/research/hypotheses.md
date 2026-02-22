@@ -73,11 +73,11 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - Nota: Señal puede existir pero se pierde con 68 features totales. Pendiente re-evaluar con feature selection.
   - Estado: ❌ Refutada (en configuración actual con 68 features)
 
-- [x] **H-011: Autocorrelación de retornos horarios (secuencia)** → ❌ EXP-004
+- [ ] **H-011: Autocorrelación de retornos horarios (secuencia)** → ⏳ EXP-004 (re-run 180d)
   - Idea: Los últimos N retornos horarios de BTC contienen señal para predecir dirección de la hora siguiente. Input puro: `[r_{t-N}, ..., r_{t-1}]` → P(subida)
-  - Resultado: LogReg + LightGBM × 5 ventanas (N=6,12,24,48,72h). Mejor accuracy 52.7% (LightGBM N=24), pero por debajo del baseline majority-class (54.7%). AUC 0.526 no significativo.
-  - Nota: Solo 506 klines (~21 días) disponibles. LSTM no evaluado (PyTorch no disponible).
-  - Estado: ❌ Refutada — retornos 1h de BTC ≈ ruido blanco, sin autocorrelación explotable
+  - Resultado original (21d): REFUTADA — 52.7% accuracy < 54.7% majority baseline. Datos insuficientes.
+  - **Resultado re-run (180d, 4,320 klines, 23 folds):** LogReg N=6 → 52.2% acc, AUC 0.531 sobre baseline 50.1%. Señal débil pero consistente (lineal, corto plazo ~6h). Marginalmente significativo (p≈0.01 una cola, ~0.10 tras Bonferroni).
+  - Estado: ⏳ Inconclusa — señal débil real pero insuficiente sola para trading. Evaluar como feature complementaria.
 
 ## Refutadas
 
@@ -87,5 +87,5 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
 - [x] **H-002: Funding rate divergence predice reversión** → ❌ EXP-002
   - 6 funding features (rate, zscore, ma, change, extreme, cumulative_3d). Todas con importancia 0.
 
-- [x] **H-011: Autocorrelación de retornos horarios** → ❌ EXP-004
-  - LogReg + LightGBM sobre secuencia de retornos. 52.7% best acc < 54.7% majority baseline. AUC 0.526 ≈ random.
+- [ ] **H-011: Autocorrelación de retornos horarios** → ⏳ EXP-004 (re-run 180d)
+  - Re-run con 4,320 klines: LogReg N=6 → 52.2% acc, AUC 0.531 (baseline 50.1%). Señal débil, inconclusa.

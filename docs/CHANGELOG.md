@@ -6,14 +6,30 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-22
 
-### research: H-011 — Autocorrelación de retornos horarios (EXP-004)
+### data: Backfill completo 180 días
+
+- Ejecutado backfill de 180 días para todas las fuentes de datos:
+  - **BTCUSDT 1h:** 4,320 klines (2025-08-26 → 2026-02-22), 0 gaps
+  - **ETHUSDT 1h:** 4,320 klines (2025-08-26 → 2026-02-22), 0 gaps
+  - **BTCUSDT 5m:** 51,840 klines esperadas, 180 días
+  - **Funding rates:** 540 registros (180 días, 3/día)
+  - **Open interest:** 787 registros (30 días — máximo del API de Binance)
+- Backfill anterior solo tenía ~30 días (~506 klines 1h). Ahora hay datos suficientes para validación robusta (23 folds walk-forward con 720 train / 168 test).
+
+### research: H-011 re-run — Autocorrelación retornos 1h con 180 días (EXP-004)
+
+- **Re-run de EXP-004** con datos completos (4,320 klines vs 506 originales).
+- **Resultado:** LogReg N=6 → 52.2% acc, AUC 0.531 (baseline 50.1%), 23 folds. Señal débil pero consistente y lineal.
+- **Cambio de veredicto:** H-011 pasa de ❌ Refutada a ⏳ Inconclusa. Con 21 días el target estaba imbalanceado (45/55) enmascarando la señal. Con 180 días y target balanceado (50/50), emerge autocorrelación débil de corto plazo (~6h).
+- **Implicación:** La señal es insuficiente sola para trading pero podría complementar otras features.
+
+### research: H-011 — Autocorrelación de retornos horarios — run original (EXP-004)
 
 - **Hipótesis:** Los retornos porcentuales de las últimas N horas contienen señal para predecir la dirección de la hora siguiente.
 - **Setup:** LogReg + LightGBM × 5 ventanas (N=6,12,24,48,72h), walk-forward validation (5 folds, ~166 train / ~60 test por fold).
 - **Datos:** 506 klines BTCUSDT 1h (~21 días). Target: 45.3% up / 54.7% down.
 - **Resultado:** Mejor accuracy 52.7% (LightGBM N=24), mejor AUC 0.526 (LogReg N=24). Ambos por debajo del baseline majority-class (54.7%) y con AUC no significativamente distinto de 0.5.
-- **Conclusión:** ❌ H-011 refutada. Los retornos horarios de BTC no contienen autocorrelación explotable. Ni modelos lineales ni no-lineales extraen señal consistente.
-- **LSTM:** No evaluado (PyTorch no disponible en container). Dado que LogReg+LightGBM no encuentran señal en los valores de retorno, LSTM (que solo añade awareness de orden) es improbable que ayude.
+- **Conclusión:** ❌ H-011 refutada con datos limitados. Resultado superseded por re-run con 180 días (ver arriba).
 - **Scripts:** `build_sequence_dataset.py`, `train_sequence_models.py`
 
 ---

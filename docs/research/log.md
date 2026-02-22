@@ -119,6 +119,8 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
 ## EXP-004 — Autocorrelación de retornos horarios (secuencia pura)
 - **Fecha:** 2026-02-22
 - **Hipótesis:** H-011 — Los últimos N retornos horarios de BTC contienen señal para predecir dirección de la hora siguiente
+
+### Run original (21 días — obsoleto, ver re-run abajo)
 - **Setup:**
   - Input: vector flat de N retornos horarios `[r_{t-N}, ..., r_{t-1}]`, sin features externas
   - Modelos: LogReg (con StandardScaler) + LightGBM (n_estimators=200, lr=0.05, num_leaves=31)
@@ -136,28 +138,45 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
   | N=24   | 52.3%     | 0.526     | 52.7%       | 0.509       |
   | N=48   | 50.5%     | 0.500     | 50.9%       | 0.488       |
   | N=72   | 50.7%     | 0.507     | 49.3%       | 0.444       |
+- **Conclusión run original:** REFUTADA con 21 días (datos insuficientes, target imbalanceado 45/55).
 
-  Brier scores: todas en rango 0.25–0.40 (calibración pobre). Log loss alto en ventanas grandes (overfitting con pocas muestras).
+### Re-run con 180 días de datos (4,320 klines)
+- **Fecha re-run:** 2026-02-22
+- **Motivación:** Run original tenía solo 506 klines (~21 días), insuficiente para validación robusta. Tras backfill completo de 180 días, se repite el experimento con ~4,300 muestras.
+- **Setup:**
+  - Input: idéntico al original — vector flat de N retornos horarios
+  - Modelos: LogReg (con StandardScaler) + LightGBM (n_estimators=200, lr=0.05, num_leaves=31)
+  - Datos: 4,320 klines BTCUSDT 1h, 180 días (2025-08-26 → 2026-02-22), 0 gaps
+  - Muestras por ventana: N=6→4,313, N=12→4,307, N=24→4,295, N=48→4,271, N=72→4,247
+  - Target distribution: 49.9% up / 50.1% down (casi perfectamente balanceado, baseline = 50.1%)
+  - Validación: Walk-forward completo, **23 folds** (720 train / 168 test / 168 step, min_train=336)
+  - Retorno medio: -0.01%, std: 0.48%, rango: [-3.7%, +3.5%]
+- **Resultado:**
+  | Window | LogReg Acc | LogReg AUC | LogReg Brier | LightGBM Acc | LightGBM AUC | LightGBM Brier |
+  |--------|-----------|-----------|-------------|-------------|-------------|---------------|
+  | N=6    | **52.2%** | **0.531** | 0.2521      | 51.4%       | 0.510       | 0.3128        |
+  | N=12   | 51.8%     | 0.525     | 0.2548      | 50.1%       | 0.508       | 0.3136        |
+  | N=24   | 51.2%     | 0.518     | 0.2600      | 51.0%       | 0.507       | 0.3123        |
+  | N=48   | 50.5%     | 0.510     | 0.2712      | 50.7%       | 0.511       | 0.3095        |
+  | N=72   | 50.6%     | 0.509     | 0.2802      | 50.6%       | 0.506       | 0.3111        |
 
-  Per-fold varianza alta: LightGBM N=24 folds = [51.7%, 65.0%, 53.3%, 50.0%, 43.3%]
-- **Feature importance LightGBM (N=24, top 5):**
-  - `r_t-3`: 5.8% — retorno de hace 3 horas
-  - `r_t-14`: 5.6%
-  - `r_t-20`: 5.1%
-  - `r_t-18`: 5.0%
-  - `r_t-9`: 5.0%
-  - Nota: importancia distribuida uniformemente entre features. No hay un lag dominante.
-- **Problemas metodológicos:**
-  - Solo 506 klines (~21 días) — muy inferior a los 2000+ esperados en el plan
-  - Target imbalanceado 45/55 — accuracy misleading (baseline majority = 54.7%)
-  - Folds pequeños (~60 test samples) → alta varianza en métricas por fold
-  - Walk-forward adaptado: train_window ~160 (vs 720 del plan), insuficiente para patrones a largo plazo
+  Per-fold varianza moderada (23 folds): LogReg N=6 rango [42.9%–59.5%], LightGBM N=6 rango [44.0%–58.9%].
+  ~3,864 muestras de test totales (23×168). SE ≈ 0.8%.
+- **Feature importance LightGBM (N=6, top features):**
+  - `r_t-6`: 18.1%, `r_t-1`: 17.2%, `r_t-5`: 17.0%, `r_t-4`: 16.0%, `r_t-2`: 15.9%, `r_t-3`: 15.8%
+  - Nota: importancia uniformemente distribuida — no hay un lag dominante.
+- **Observaciones clave:**
+  - **LogReg > LightGBM en todas las ventanas** → la señal es mayormente lineal
+  - **N=6 es la mejor ventana** → la autocorrelación, si existe, es de corto plazo (~6h)
+  - **AUC 0.531 (N=6)** → señal débil pero consistente a través de 23 folds
+  - **Brier de LogReg (0.25) << LightGBM (0.31)** → LightGBM overfittea, LogReg calibra mejor
+  - **52.2% vs 50.1% baseline = +2.1pp** ≈ 2.6 SE → marginalmente significativo (p ≈ 0.01 una cola, pero ~10 comparaciones → Bonferroni p ≈ 0.10)
 - **Conclusiones:**
-  - **H-011 REFUTADA:** Ningún modelo supera el baseline majority-class (54.7%). El mejor accuracy (52.7%, LightGBM N=24) está 2 puntos por debajo del naive predictor.
-  - **AUC mejor: 0.526 (LogReg N=24)** — no significativamente distinto de 0.5 random (SE ≈ 0.029 con 300 test samples).
-  - **N=24 marginalmente mejor** — sugiere que si hay algún patrón débil, es a ~24h. Pero con estos datos es indistinguible de ruido.
-  - **Retornos 1h de BTC ≈ ruido blanco:** Consistente con EMH para este timeframe. Sin autocorrelación lineal (LogReg ~50%) ni patrones no-lineales (LightGBM ~50%).
-  - **LSTM innecesario:** Si LogReg y LightGBM no encuentran señal en los valores de retorno, LSTM (que solo añade order awareness) no cambiará el resultado.
-- **Limitación importante:** Datos limitados (~21 días vs 180 días esperados). Con más datos los resultados podrían cambiar, pero la hipótesis está suficientemente testeada para descartarla en su forma actual.
+  - **H-011 INCONCLUSA** (cambio respecto al run original que la refutó):
+    - Existe una señal débil de autocorrelación lineal en retornos 1h de BTC, concentrada en las últimas ~6 horas
+    - Sin embargo, la magnitud (+2.1pp sobre baseline, AUC 0.531) es muy pequeña y borderline significativa tras corrección de comparaciones múltiples
+    - No es suficiente para generar edge tradeable por sí sola, pero podría complementar otras features
+  - **Comparación con run original:** El resultado cambia fundamentalmente con más datos. Con 21 días el target estaba imbalanceado (45/55) y el baseline era 54.7%, haciendo imposible que ~50% accuracy pareciera buena. Con 180 días el target está balanceado (50/50) y la señal débil emerge consistentemente.
+  - **LSTM:** Dado que la señal es lineal (LogReg > LightGBM), LSTM no aportaría.
 - **Script:** `scripts/build_sequence_dataset.py`, `scripts/train_sequence_models.py`
-- **Siguiente:** Probar H-009 (ventanas de entrenamiento más cortas) o pivotar a datos de microestructura (H-003, H-005)
+- **Siguiente:** La señal de autocorrelación corta (N=6) podría integrarse como feature complementaria. Probar H-009 (ventanas de entrenamiento más cortas) o feature selection con las top features de EXP-001/003.
