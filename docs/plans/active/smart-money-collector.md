@@ -670,3 +670,4 @@ Contra PostgreSQL real. Patrón: igual que `test_queries.py` (session fixture co
 | 2026-02-23 | Fulcrum | Spec inicial creada |
 | 2026-02-23 | Claude | Paso 1 (A): Added 3 Pydantic schemas to schemas.py — MarketSnapshotData, HolderSnapshotData, TraderStatsData |
 | 2026-02-23 | Claude | Paso 2 (B): Added 3 SQLAlchemy models to models.py — PolymarketMarketSnapshot, PolymarketHolderSnapshot, PolymarketTraderStats |
+| 2026-02-23 | Claude | Paso 3 (C): Created Alembic migration 001_add_smart_money_tables.py (not executed per instructions) |
