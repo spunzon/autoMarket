@@ -675,3 +675,4 @@ Contra PostgreSQL real. Patrón: igual que `test_queries.py` (session fixture co
 | 2026-02-23 | Claude | Paso 5 (E): Created smart_money_queries.py — upsert/read helpers for all 3 tables, dedup, stale wallet detection |
 | 2026-02-23 | Claude | Paso 6 (F): Created smart_money_tick.py — tick logic with offsets in seconds, tolerance matching, outcome resolution |
 | 2026-02-23 | Claude | Paso 7 (G): Integrated smart_money_tick as 1-min APScheduler job in collector.py |
+| 2026-02-23 | Claude | Paso 8 (H,I,J): Created test_smart_money_collector.py (9 tests), test_smart_money_tick.py (10 tests), test_smart_money_queries.py (12 tests) |
