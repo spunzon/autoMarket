@@ -143,6 +143,51 @@ class RawLongShort(Base):
     ls_ratio = Column(Float)
 
 
+class PolymarketMarketSnapshot(Base):
+    __tablename__ = "polymarket_market_snapshots"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    condition_id = Column(String, nullable=False, index=True)
+    market_title = Column(String)
+    end_date = Column(DateTime(timezone=True), nullable=False)
+    snapshot_time = Column(DateTime(timezone=True), nullable=False)
+    hours_before_close = Column(Float, nullable=False)
+    up_price = Column(Float)
+    down_price = Column(Float)
+    volume = Column(Float)
+    outcome = Column(Integer, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("condition_id", "snapshot_time", name="uq_market_snapshot"),
+    )
+
+
+class PolymarketHolderSnapshot(Base):
+    __tablename__ = "polymarket_holder_snapshots"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    snapshot_id = Column(UUID(as_uuid=True), nullable=False, index=True)
+    wallet = Column(String, nullable=False)
+    outcome_index = Column(Integer, nullable=False)
+    amount = Column(Float, nullable=False)
+    name = Column(String, default="")
+    pseudonym = Column(String, default="")
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
+class PolymarketTraderStats(Base):
+    __tablename__ = "polymarket_trader_stats"
+
+    wallet = Column(String, primary_key=True)
+    pnl = Column(Float)
+    vol = Column(Float)
+    rank = Column(Integer, nullable=True)
+    verified_badge = Column(Boolean, default=False)
+    last_updated = Column(DateTime(timezone=True), server_default=func.now())
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+
 class DataHealth(Base):
     __tablename__ = "data_health"
 
