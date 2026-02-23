@@ -17,6 +17,7 @@ from src.data.collectors.binance import BinanceCollector
 from src.data.collectors.google_trends import GoogleTrendsCollector
 from src.data.collectors.long_short import LongShortCollector
 from src.data.collectors.polymarket import PolymarketCollector
+from src.workers.smart_money_tick import smart_money_tick
 from src.data.collectors.yahoo import YahooCollector
 from src.data.db.health_queries import upsert_data_health
 from src.data.db.queries import (
@@ -286,6 +287,13 @@ def run_worker() -> None:
             trigger="interval",
             minutes=COLLECTION_INTERVAL_MINUTES,
             id="collect_tick",
+            next_run_time=datetime.now(UTC),
+        )
+        scheduler.add_job(
+            smart_money_tick,
+            trigger="interval",
+            minutes=1,
+            id="smart_money_tick",
             next_run_time=datetime.now(UTC),
         )
 
