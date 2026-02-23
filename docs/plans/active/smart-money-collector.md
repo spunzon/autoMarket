@@ -671,3 +671,4 @@ Contra PostgreSQL real. Patrón: igual que `test_queries.py` (session fixture co
 | 2026-02-23 | Claude | Paso 1 (A): Added 3 Pydantic schemas to schemas.py — MarketSnapshotData, HolderSnapshotData, TraderStatsData |
 | 2026-02-23 | Claude | Paso 2 (B): Added 3 SQLAlchemy models to models.py — PolymarketMarketSnapshot, PolymarketHolderSnapshot, PolymarketTraderStats |
 | 2026-02-23 | Claude | Paso 3 (C): Created Alembic migration 001_add_smart_money_tables.py (not executed per instructions) |
+| 2026-02-23 | Claude | Paso 4 (D): Created smart_money.py collector — fetch_active_markets, fetch_holders, fetch_trader_stats, fetch_market_outcome |
