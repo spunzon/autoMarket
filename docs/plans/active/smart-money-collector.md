@@ -673,3 +673,4 @@ Contra PostgreSQL real. Patrón: igual que `test_queries.py` (session fixture co
 | 2026-02-23 | Claude | Paso 3 (C): Created Alembic migration 001_add_smart_money_tables.py (not executed per instructions) |
 | 2026-02-23 | Claude | Paso 4 (D): Created smart_money.py collector — fetch_active_markets, fetch_holders, fetch_trader_stats, fetch_market_outcome |
 | 2026-02-23 | Claude | Paso 5 (E): Created smart_money_queries.py — upsert/read helpers for all 3 tables, dedup, stale wallet detection |
+| 2026-02-23 | Claude | Paso 6 (F): Created smart_money_tick.py — tick logic with offsets in seconds, tolerance matching, outcome resolution |
