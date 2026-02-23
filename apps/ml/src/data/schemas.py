@@ -83,6 +83,40 @@ class LongShortData(BaseModel):
     ls_ratio: float  # long_ratio / short_ratio
 
 
+class MarketSnapshotData(BaseModel):
+    """Snapshot of a Polymarket BTC hourly market."""
+
+    condition_id: str
+    market_title: str
+    end_date: datetime
+    snapshot_time: datetime
+    hours_before_close: float
+    up_price: float
+    down_price: float
+    volume: float
+    outcome: int | None = None
+
+
+class HolderSnapshotData(BaseModel):
+    """Position of a holder in a market snapshot."""
+
+    wallet: str
+    outcome_index: int  # 0=Up, 1=Down
+    amount: float
+    name: str = ""
+    pseudonym: str = ""
+
+
+class TraderStatsData(BaseModel):
+    """Trader stats from the Polymarket leaderboard."""
+
+    wallet: str
+    pnl: float
+    vol: float
+    rank: int | None = None
+    verified_badge: bool = False
+
+
 class FeatureVector(BaseModel):
     """Computed feature vector for a single timestamp."""
 
