@@ -84,7 +84,7 @@ class LongShortData(BaseModel):
 
 
 class MarketSnapshotData(BaseModel):
-    """Snapshot of a Polymarket BTC hourly market."""
+    """Snapshot of a Polymarket BTC market (hourly or 5-minute)."""
 
     condition_id: str
     market_title: str
@@ -95,6 +95,7 @@ class MarketSnapshotData(BaseModel):
     down_price: float
     volume: float
     outcome: int | None = None
+    series_id: str = "10114"
 
 
 class HolderSnapshotData(BaseModel):

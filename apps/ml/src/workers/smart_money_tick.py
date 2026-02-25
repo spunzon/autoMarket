@@ -1,32 +1,15 @@
-"""Smart money tick — runs every 1 minute, takes snapshots at defined offsets.
+"""Smart money tick — runs every 1 minute for BTC hourly markets.
 
-Evaluates each active BTC hourly market and captures holder positioning
-snapshots at specific times before market close.
+Evaluates each active BTC hourly market (series_id=10114) and captures
+holder positioning snapshots at specific times before market close.
 """
 
 from __future__ import annotations
 
-import logging
-from datetime import UTC, datetime, timedelta
-from typing import Any
-
 from src.data.collectors.smart_money import SmartMoneyCollector
-from src.data.db.session import SessionLocal
-from src.data.db.smart_money_queries import (
-    get_stale_wallets,
-    get_unresolved_markets,
-    insert_holder_snapshots,
-    snapshot_exists,
-    update_market_outcome,
-    upsert_market_snapshot,
-    upsert_trader_stats,
-)
-from src.data.schemas import MarketSnapshotData
+from src.workers.smart_money_tick_base import run_tick
 
-logger = logging.getLogger(__name__)
-
-# Offsets before market close when we take snapshots (in seconds to avoid
-# parsing issues with complex timedelta constructors).
+# Offsets before market close when we take snapshots (seconds).
 SNAPSHOT_OFFSETS_SECONDS: list[int] = [
     18000,  # 5h
     14400,  # 4h
@@ -41,159 +24,14 @@ SNAPSHOT_OFFSETS_SECONDS: list[int] = [
 ]
 
 SNAPSHOT_TOLERANCE_SECONDS = 30
-TRADER_STATS_MAX_AGE_HOURS = 1.0
-
-
-def _match_snapshot_offset(time_to_close_seconds: float) -> int | None:
-    """Return the matching offset (seconds) if within tolerance, else None."""
-    for offset in SNAPSHOT_OFFSETS_SECONDS:
-        if abs(time_to_close_seconds - offset) <= SNAPSHOT_TOLERANCE_SECONDS:
-            return offset
-    return None
 
 
 async def smart_money_tick() -> None:
-    """Tick every 1 minute. Evaluate if any snapshots need to be taken."""
-    collector = SmartMoneyCollector()
-
-    try:
-        markets = await collector.fetch_active_markets()
-    except Exception:
-        logger.exception("Failed to fetch active markets for smart money")
-        return
-
-    now = datetime.now(UTC)
-    logger.info("Smart money tick: %d active markets", len(markets))
-
-    for market in markets:
-        try:
-            await _process_market(collector, market, now)
-        except Exception:
-            logger.exception(
-                "Smart money: error processing market %s",
-                market.get("conditionId", "?"),
-            )
-
-    await _resolve_outcomes(collector)
-
-
-async def _process_market(
-    collector: SmartMoneyCollector,
-    market: dict[str, Any],
-    now: datetime,
-) -> None:
-    """Check if a snapshot should be taken for this market."""
-    end_date_str = market.get("endDate", "")
-    if not end_date_str:
-        return
-
-    end_date = datetime.fromisoformat(end_date_str.replace("Z", "+00:00"))
-    time_to_close = (end_date - now).total_seconds()
-
-    if time_to_close < 0:
-        return
-
-    offset = _match_snapshot_offset(time_to_close)
-    if offset is None:
-        return
-
-    condition_id = market["conditionId"]
-    hours_before = offset / 3600.0
-    snapshot_time = end_date - timedelta(seconds=offset)
-
-    session = SessionLocal()
-    try:
-        if snapshot_exists(session, condition_id, snapshot_time):
-            logger.debug("Snapshot already exists: %s @ T-%.2fh", condition_id, hours_before)
-            return
-    finally:
-        session.close()
-
-    logger.info(
-        "Taking snapshot: %s @ T-%.2fh (close=%s)",
-        condition_id,
-        hours_before,
-        end_date.isoformat(),
+    """Tick every 1 minute for hourly BTC markets."""
+    collector = SmartMoneyCollector()  # default series_id="10114"
+    await run_tick(
+        collector,
+        offsets=SNAPSHOT_OFFSETS_SECONDS,
+        tolerance=SNAPSHOT_TOLERANCE_SECONDS,
+        label="smart_money_hourly",
     )
-    await _take_snapshot(collector, market, offset, now, end_date)
-
-
-async def _take_snapshot(
-    collector: SmartMoneyCollector,
-    market: dict[str, Any],
-    offset: int,
-    now: datetime,
-    end_date: datetime,
-) -> None:
-    """Take a snapshot: fetch holders, enrich traders, persist."""
-    condition_id = market["conditionId"]
-    snapshot_time = end_date - timedelta(seconds=offset)
-    hours_before = offset / 3600.0
-
-    snap_data = MarketSnapshotData(
-        condition_id=condition_id,
-        market_title=market.get("title", ""),
-        end_date=end_date,
-        snapshot_time=snapshot_time,
-        hours_before_close=hours_before,
-        up_price=market.get("up_price", 0.0),
-        down_price=market.get("down_price", 0.0),
-        volume=market.get("volume", 0.0),
-    )
-
-    holders = await collector.fetch_holders(condition_id)
-    wallets = list({h.wallet for h in holders})
-
-    session = SessionLocal()
-    try:
-        stale = get_stale_wallets(session, wallets, TRADER_STATS_MAX_AGE_HOURS)
-    finally:
-        session.close()
-
-    if stale:
-        stats = await collector.fetch_multiple_trader_stats(stale)
-    else:
-        stats = []
-
-    session = SessionLocal()
-    try:
-        snapshot_id = upsert_market_snapshot(session, snap_data)
-        insert_holder_snapshots(session, snapshot_id, holders)
-        if stats:
-            upsert_trader_stats(session, stats)
-    finally:
-        session.close()
-
-    logger.info(
-        "Snapshot complete: %s @ T-%.2fh — %d holders, %d traders refreshed",
-        condition_id,
-        hours_before,
-        len(holders),
-        len(stats),
-    )
-
-
-async def _resolve_outcomes(collector: SmartMoneyCollector) -> None:
-    """Resolve outcomes for closed markets that don't have one yet."""
-    session = SessionLocal()
-    try:
-        unresolved = get_unresolved_markets(session)
-    finally:
-        session.close()
-
-    if not unresolved:
-        return
-
-    logger.info("Resolving outcomes for %d markets", len(unresolved))
-    for condition_id in unresolved:
-        try:
-            outcome = await collector.fetch_market_outcome(condition_id)
-            if outcome is not None:
-                session = SessionLocal()
-                try:
-                    update_market_outcome(session, condition_id, outcome)
-                finally:
-                    session.close()
-                logger.info("Resolved %s → outcome=%d", condition_id, outcome)
-        except Exception:
-            logger.warning("Failed to resolve outcome for %s", condition_id)

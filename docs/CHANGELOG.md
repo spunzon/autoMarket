@@ -6,6 +6,16 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-25
 
+### feat: Smart Money 5-Minute BTC Collector
+
+- **New collector:** Added smart money positioning capture for Polymarket 5-minute BTC markets (series_id=10684). Provides ~12× more training data than hourly markets alone.
+- **Refactored tick architecture:** Extracted shared logic to `smart_money_tick_base.py`. Both hourly and 5m ticks import from it, eliminating code duplication.
+- **SmartMoneyCollector parametrized:** Now accepts `series_id` parameter (default "10114" for backwards compatibility).
+- **DB migration:** Added `series_id` column to `polymarket_market_snapshots` with server_default='10114' and index. Existing snapshots automatically tagged as hourly.
+- **6 snapshot offsets** for 5m markets: T-10m, T-5m, T-4m, T-3m, T-2m, T-1m.
+- **16 new tests** in `test_smart_money_5m_tick.py`. All 261 tests pass, 0 regressions.
+- **Deployed:** 5m tick running in production, capturing 24 active markets per tick with 40 holders/snapshot.
+
 ### feat: Smart Money Collector — migration + validation + deploy
 
 - **Alembic migration:** Stamped `smart_money_001` — 3 tables live in DB (polymarket_market_snapshots, polymarket_holder_snapshots, polymarket_trader_stats).

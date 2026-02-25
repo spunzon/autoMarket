@@ -28,6 +28,7 @@ from src.data.db.queries import (
     upsert_polymarket,
 )
 from src.data.db.session import SessionLocal
+from src.workers.smart_money_5m_tick import smart_money_5m_tick
 from src.workers.smart_money_tick import smart_money_tick
 
 logger = logging.getLogger(__name__)
@@ -253,6 +254,13 @@ def run_worker() -> None:
             trigger="interval",
             minutes=1,
             id="smart_money_tick",
+            next_run_time=datetime.now(UTC),
+        )
+        scheduler.add_job(
+            smart_money_5m_tick,
+            trigger="interval",
+            minutes=1,
+            id="smart_money_5m_tick",
             next_run_time=datetime.now(UTC),
         )
 

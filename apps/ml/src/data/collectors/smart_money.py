@@ -1,7 +1,7 @@
 """Smart money positioning collector — Polymarket holders & trader stats.
 
 Fetches:
-  - Active BTC hourly markets from Gamma API
+  - Active BTC markets from Gamma API (hourly or 5-minute series)
   - Top holders per market from Data API
   - Trader PnL/vol from Data API leaderboard
 """
@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 DATA_API_BASE = "https://data-api.polymarket.com"
 GAMMA_BASE_URL = "https://gamma-api.polymarket.com"
 BTC_HOURLY_SERIES_ID = "10114"
+BTC_5M_SERIES_ID = "10684"
 HOLDER_LIMIT = 20
 REQUEST_DELAY_S = 0.1
 
@@ -43,7 +44,12 @@ def _parse_json_field(value: Any) -> list[Any]:
 class SmartMoneyCollector:
     """Collects holders and trader stats from Polymarket Data API."""
 
-    def __init__(self, timeout: float = 10.0) -> None:
+    def __init__(
+        self,
+        series_id: str = BTC_HOURLY_SERIES_ID,
+        timeout: float = 10.0,
+    ) -> None:
+        self.series_id = series_id
         self.timeout = timeout
 
     @retry(
@@ -53,13 +59,13 @@ class SmartMoneyCollector:
         reraise=True,
     )
     async def fetch_active_markets(self) -> list[dict[str, Any]]:
-        """Fetch active BTC hourly up/down events from Gamma API.
+        """Fetch active BTC up/down events from Gamma API.
 
         Returns list of dicts with keys: conditionId, endDate,
         outcomePrices, volume, title, outcomes.
         """
         params: dict[str, str] = {
-            "series_id": BTC_HOURLY_SERIES_ID,
+            "series_id": self.series_id,
             "active": "true",
             "closed": "false",
             "limit": "24",

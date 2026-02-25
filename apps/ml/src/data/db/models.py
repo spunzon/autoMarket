@@ -156,6 +156,7 @@ class PolymarketMarketSnapshot(Base):
     down_price = Column(Float)
     volume = Column(Float)
     outcome = Column(Integer, nullable=True)
+    series_id = Column(String, nullable=False, default="10114", index=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (UniqueConstraint("condition_id", "snapshot_time", name="uq_market_snapshot"),)

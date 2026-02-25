@@ -11,13 +11,15 @@ from src.data.schemas import HolderSnapshotData, TraderStatsData
 from src.workers.smart_money_tick import (
     SNAPSHOT_OFFSETS_SECONDS,
     SNAPSHOT_TOLERANCE_SECONDS,
-    _match_snapshot_offset,
     smart_money_tick,
 )
+from src.workers.smart_money_tick_base import match_snapshot_offset
 
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+BASE = "src.workers.smart_money_tick_base"
 
 
 def _async_return(value):
@@ -59,31 +61,38 @@ def _sample_stats() -> list[TraderStatsData]:
 
 
 # ---------------------------------------------------------------------------
-# Tests — _match_snapshot_offset
+# Tests — match_snapshot_offset
 # ---------------------------------------------------------------------------
 
 
 class TestMatchSnapshotOffset:
     def test_exact_match(self):
         for offset in SNAPSHOT_OFFSETS_SECONDS:
-            assert _match_snapshot_offset(float(offset)) == offset
+            assert match_snapshot_offset(float(offset), SNAPSHOT_OFFSETS_SECONDS) == offset
 
     def test_within_tolerance(self):
         for offset in SNAPSHOT_OFFSETS_SECONDS:
-            assert _match_snapshot_offset(float(offset + 15)) == offset
-            assert _match_snapshot_offset(float(offset - 15)) == offset
+            assert match_snapshot_offset(float(offset + 15), SNAPSHOT_OFFSETS_SECONDS) == offset
+            assert match_snapshot_offset(float(offset - 15), SNAPSHOT_OFFSETS_SECONDS) == offset
 
     def test_at_tolerance_boundary(self):
         offset = SNAPSHOT_OFFSETS_SECONDS[0]
-        assert _match_snapshot_offset(float(offset + SNAPSHOT_TOLERANCE_SECONDS)) == offset
+        assert (
+            match_snapshot_offset(
+                float(offset + SNAPSHOT_TOLERANCE_SECONDS),
+                SNAPSHOT_OFFSETS_SECONDS,
+                tolerance=SNAPSHOT_TOLERANCE_SECONDS,
+            )
+            == offset
+        )
 
     def test_no_match(self):
-        assert _match_snapshot_offset(9999.0) is None
-        assert _match_snapshot_offset(0.0) is None
+        assert match_snapshot_offset(9999.0, SNAPSHOT_OFFSETS_SECONDS) is None
+        assert match_snapshot_offset(0.0, SNAPSHOT_OFFSETS_SECONDS) is None
 
     def test_outside_tolerance(self):
         offset = SNAPSHOT_OFFSETS_SECONDS[0]
-        assert _match_snapshot_offset(float(offset + 60)) is None
+        assert match_snapshot_offset(float(offset + 60), SNAPSHOT_OFFSETS_SECONDS) is None
 
 
 # ---------------------------------------------------------------------------
@@ -105,15 +114,16 @@ class TestSmartMoneyTick:
 
         with (
             patch("src.workers.smart_money_tick.SmartMoneyCollector") as MockCollector,
-            patch("src.workers.smart_money_tick.SessionLocal", return_value=mock_session),
-            patch("src.workers.smart_money_tick.snapshot_exists", return_value=False),
-            patch("src.workers.smart_money_tick.get_stale_wallets", return_value=["0xwallet1"]),
-            patch("src.workers.smart_money_tick.upsert_market_snapshot", return_value="uuid-1"),
-            patch("src.workers.smart_money_tick.insert_holder_snapshots") as mock_insert_h,
-            patch("src.workers.smart_money_tick.upsert_trader_stats") as mock_upsert_ts,
-            patch("src.workers.smart_money_tick.get_unresolved_markets", return_value=[]),
+            patch(f"{BASE}.SessionLocal", return_value=mock_session),
+            patch(f"{BASE}.snapshot_exists", return_value=False),
+            patch(f"{BASE}.get_stale_wallets", return_value=["0xwallet1"]),
+            patch(f"{BASE}.upsert_market_snapshot", return_value="uuid-1"),
+            patch(f"{BASE}.insert_holder_snapshots") as mock_insert_h,
+            patch(f"{BASE}.upsert_trader_stats") as mock_upsert_ts,
+            patch(f"{BASE}.get_unresolved_markets", return_value=[]),
         ):
             instance = MockCollector.return_value
+            instance.series_id = "10114"
             instance.fetch_active_markets = _async_return([market])
             instance.fetch_holders = _async_return(holders)
             instance.fetch_multiple_trader_stats = _async_return(stats)
@@ -134,12 +144,13 @@ class TestSmartMoneyTick:
 
         with (
             patch("src.workers.smart_money_tick.SmartMoneyCollector") as MockCollector,
-            patch("src.workers.smart_money_tick.SessionLocal", return_value=mock_session),
-            patch("src.workers.smart_money_tick.snapshot_exists", return_value=True),
-            patch("src.workers.smart_money_tick.upsert_market_snapshot") as mock_upsert,
-            patch("src.workers.smart_money_tick.get_unresolved_markets", return_value=[]),
+            patch(f"{BASE}.SessionLocal", return_value=mock_session),
+            patch(f"{BASE}.snapshot_exists", return_value=True),
+            patch(f"{BASE}.upsert_market_snapshot") as mock_upsert,
+            patch(f"{BASE}.get_unresolved_markets", return_value=[]),
         ):
             instance = MockCollector.return_value
+            instance.series_id = "10114"
             instance.fetch_active_markets = _async_return([market])
 
             await smart_money_tick()
@@ -153,11 +164,12 @@ class TestSmartMoneyTick:
 
         with (
             patch("src.workers.smart_money_tick.SmartMoneyCollector") as MockCollector,
-            patch("src.workers.smart_money_tick.SessionLocal", return_value=mock_session),
-            patch("src.workers.smart_money_tick.get_unresolved_markets", return_value=["0xclosed"]),
-            patch("src.workers.smart_money_tick.update_market_outcome") as mock_update,
+            patch(f"{BASE}.SessionLocal", return_value=mock_session),
+            patch(f"{BASE}.get_unresolved_markets", return_value=["0xclosed"]),
+            patch(f"{BASE}.update_market_outcome") as mock_update,
         ):
             instance = MockCollector.return_value
+            instance.series_id = "10114"
             instance.fetch_active_markets = _async_return([])
             instance.fetch_market_outcome = _async_return(1)
 
@@ -177,15 +189,16 @@ class TestSmartMoneyTick:
 
         with (
             patch("src.workers.smart_money_tick.SmartMoneyCollector") as MockCollector,
-            patch("src.workers.smart_money_tick.SessionLocal", return_value=mock_session),
-            patch("src.workers.smart_money_tick.snapshot_exists", return_value=False),
-            patch("src.workers.smart_money_tick.get_stale_wallets", return_value=[]),
-            patch("src.workers.smart_money_tick.upsert_market_snapshot", return_value="uuid-1"),
-            patch("src.workers.smart_money_tick.insert_holder_snapshots"),
-            patch("src.workers.smart_money_tick.upsert_trader_stats") as mock_upsert_ts,
-            patch("src.workers.smart_money_tick.get_unresolved_markets", return_value=[]),
+            patch(f"{BASE}.SessionLocal", return_value=mock_session),
+            patch(f"{BASE}.snapshot_exists", return_value=False),
+            patch(f"{BASE}.get_stale_wallets", return_value=[]),
+            patch(f"{BASE}.upsert_market_snapshot", return_value="uuid-1"),
+            patch(f"{BASE}.insert_holder_snapshots"),
+            patch(f"{BASE}.upsert_trader_stats") as mock_upsert_ts,
+            patch(f"{BASE}.get_unresolved_markets", return_value=[]),
         ):
             instance = MockCollector.return_value
+            instance.series_id = "10114"
             instance.fetch_active_markets = _async_return([market])
             instance.fetch_holders = _async_return(holders)
             instance.fetch_multiple_trader_stats = _async_return([])
@@ -206,25 +219,24 @@ class TestSmartMoneyTick:
         market_bad["conditionId"] = "0xbad"
 
         mock_session = MagicMock()
-        call_count = {"holders": 0}
 
         async def _holders_side_effect(cid):
-            call_count["holders"] += 1
             if cid == "0xbad":
                 raise RuntimeError("API down")
             return _sample_holders()
 
         with (
             patch("src.workers.smart_money_tick.SmartMoneyCollector") as MockCollector,
-            patch("src.workers.smart_money_tick.SessionLocal", return_value=mock_session),
-            patch("src.workers.smart_money_tick.snapshot_exists", return_value=False),
-            patch("src.workers.smart_money_tick.get_stale_wallets", return_value=[]),
-            patch("src.workers.smart_money_tick.upsert_market_snapshot", return_value="uuid-1"),
-            patch("src.workers.smart_money_tick.insert_holder_snapshots") as mock_insert,
-            patch("src.workers.smart_money_tick.upsert_trader_stats"),
-            patch("src.workers.smart_money_tick.get_unresolved_markets", return_value=[]),
+            patch(f"{BASE}.SessionLocal", return_value=mock_session),
+            patch(f"{BASE}.snapshot_exists", return_value=False),
+            patch(f"{BASE}.get_stale_wallets", return_value=[]),
+            patch(f"{BASE}.upsert_market_snapshot", return_value="uuid-1"),
+            patch(f"{BASE}.insert_holder_snapshots") as mock_insert,
+            patch(f"{BASE}.upsert_trader_stats"),
+            patch(f"{BASE}.get_unresolved_markets", return_value=[]),
         ):
             instance = MockCollector.return_value
+            instance.series_id = "10114"
             instance.fetch_active_markets = _async_return([market_bad, market_ok])
             instance.fetch_holders = _holders_side_effect
             instance.fetch_multiple_trader_stats = _async_return([])
@@ -240,6 +252,7 @@ class TestSmartMoneyTick:
         """If fetching markets fails entirely, tick should not raise."""
         with patch("src.workers.smart_money_tick.SmartMoneyCollector") as MockCollector:
             instance = MockCollector.return_value
+            instance.series_id = "10114"
             instance.fetch_active_markets = _async_raise(RuntimeError("network"))
 
             # Should NOT raise

@@ -43,6 +43,7 @@ def upsert_market_snapshot(session: Session, data: MarketSnapshotData) -> str:
         "down_price": data.down_price,
         "volume": data.volume,
         "outcome": data.outcome,
+        "series_id": data.series_id,
     }
     stmt = pg_insert(PolymarketMarketSnapshot).values(row)
     stmt = stmt.on_conflict_do_update(
