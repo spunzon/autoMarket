@@ -102,64 +102,27 @@ async def collect_tick() -> None:
     now = datetime.now(UTC)
     start = now - timedelta(minutes=KLINE_LOOKBACK_MINUTES)
 
-    # -- BTC 5m Klines -------------------------------------------------
-    try:
-        klines = await btc_collector.fetch_klines(interval="5m", start_time=start, end_time=now)
-        if klines:
-            session = SessionLocal()
-            try:
-                upsert_klines(session, klines)
-            finally:
-                session.close()
-        logger.info("BTC klines 5m: %d candles", len(klines))
-        _report_tick("btc_klines_5m", len(klines), now)
-    except Exception:
-        logger.exception("Failed to collect BTC 5m klines")
-
-    # -- BTC 1h Klines -------------------------------------------------
-    try:
-        klines_1h = await btc_collector.fetch_klines(
-            interval="1h", start_time=now - timedelta(hours=2), end_time=now
-        )
-        if klines_1h:
-            session = SessionLocal()
-            try:
-                upsert_klines(session, klines_1h)
-            finally:
-                session.close()
-        logger.info("BTC klines 1h: %d candles", len(klines_1h))
-        _report_tick("btc_klines_1h", len(klines_1h), now)
-    except Exception:
-        logger.exception("Failed to collect BTC 1h klines")
-
-    # -- ETH 5m Klines -------------------------------------------------
-    try:
-        eth_5m = await eth_collector.fetch_klines(interval="5m", start_time=start, end_time=now)
-        if eth_5m:
-            session = SessionLocal()
-            try:
-                upsert_klines(session, eth_5m)
-            finally:
-                session.close()
-        logger.info("ETH klines 5m: %d candles", len(eth_5m))
-    except Exception:
-        logger.exception("Failed to collect ETH 5m klines")
-
-    # -- ETH 1h Klines -------------------------------------------------
-    try:
-        eth_1h = await eth_collector.fetch_klines(
-            interval="1h", start_time=now - timedelta(hours=2), end_time=now
-        )
-        if eth_1h:
-            session = SessionLocal()
-            try:
-                upsert_klines(session, eth_1h)
-            finally:
-                session.close()
-        logger.info("ETH klines 1h: %d candles", len(eth_1h))
-        _report_tick("eth_klines_1h", len(eth_1h), now)
-    except Exception:
-        logger.exception("Failed to collect ETH 1h klines")
+    # -- Klines (BTC + ETH, 5m + 1h) ------------------------------------
+    kline_jobs = [
+        (btc_collector, "5m", start, "BTC klines 5m", "btc_klines_5m"),
+        (btc_collector, "1h", now - timedelta(hours=2), "BTC klines 1h", "btc_klines_1h"),
+        (eth_collector, "5m", start, "ETH klines 5m", None),
+        (eth_collector, "1h", now - timedelta(hours=2), "ETH klines 1h", "eth_klines_1h"),
+    ]
+    for coll, interval, start_ts, label, health_src in kline_jobs:
+        try:
+            klines = await coll.fetch_klines(interval=interval, start_time=start_ts, end_time=now)
+            if klines:
+                session = SessionLocal()
+                try:
+                    upsert_klines(session, klines)
+                finally:
+                    session.close()
+            logger.info("%s: %d candles", label, len(klines))
+            if health_src:
+                _report_tick(health_src, len(klines), now)
+        except Exception:
+            logger.exception("Failed to collect %s", label)
 
     # -- Funding rate --------------------------------------------------
     try:
