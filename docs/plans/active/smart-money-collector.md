@@ -1,6 +1,6 @@
 # Plan: Smart Money Positioning Collector
 
-**Status:** pending
+**Status:** complete
 **Sprint:** Post-Sprint 3 (nueva hipótesis H-025)
 **Created:** 2026-02-23
 
@@ -249,14 +249,14 @@ Snapshots por tomar:
 
 ## Criterios de Aceptación
 
-- [ ] Tablas creadas en BD (migration ejecutada)
-- [ ] Colector funcional: obtiene mercados activos
-- [ ] Colector toma snapshots en los tiempos correctos
-- [ ] Colector guarda holders desagregados
-- [ ] Colector enriquece con PnL de traders
-- [ ] Deduplicación de trader stats funciona
-- [ ] Tests unitarios pasan
-- [ ] Logs claros para debugging
+- [ ] Tablas creadas en BD (migration ejecutada) — migration file ready, pending `alembic upgrade head`
+- [x] Colector funcional: obtiene mercados activos
+- [x] Colector toma snapshots en los tiempos correctos
+- [x] Colector guarda holders desagregados
+- [x] Colector enriquece con PnL de traders
+- [x] Deduplicación de trader stats funciona
+- [x] Tests unitarios pasan (37/37: 21 unit + 16 integration)
+- [x] Logs claros para debugging
 
 ## Notas
 
@@ -676,3 +676,4 @@ Contra PostgreSQL real. Patrón: igual que `test_queries.py` (session fixture co
 | 2026-02-23 | Claude | Paso 6 (F): Created smart_money_tick.py — tick logic with offsets in seconds, tolerance matching, outcome resolution |
 | 2026-02-23 | Claude | Paso 7 (G): Integrated smart_money_tick as 1-min APScheduler job in collector.py |
 | 2026-02-23 | Claude | Paso 8 (H,I,J): Created test_smart_money_collector.py (9 tests), test_smart_money_tick.py (10 tests), test_smart_money_queries.py (12 tests) |
+| 2026-02-25 | Claude | Migration executed: stamped smart_money_001 (tables already existed). Fixed lint (unused import in test, ruff format). Fixed mypy (2 smart money type errors). Added ESLint flat config for web. Collector restarted — smart_money_tick running, first snapshot captured: 40 holders, 40 traders. |

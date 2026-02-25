@@ -5,8 +5,15 @@ from __future__ import annotations
 import pandas as pd
 
 KLINE_COLS = [
-    "timestamp", "open", "high", "low", "close", "volume",
-    "taker_buy_volume", "taker_sell_volume", "num_trades",
+    "timestamp",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "taker_buy_volume",
+    "taker_sell_volume",
+    "num_trades",
 ]
 FUNDING_COLS = ["timestamp", "funding_rate"]
 POLY_COLS = ["timestamp", "yes_price", "no_price", "volume", "spread"]

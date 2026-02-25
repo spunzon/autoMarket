@@ -65,8 +65,7 @@ export function LiquidationsChart() {
         <div>
           <h3 className="text-sm font-medium text-muted-foreground">Liquidations</h3>
           <p className="mt-1 text-xs text-muted-foreground">
-            Total{" "}
-            <span className="font-mono font-medium">{formatNotional(total)}</span>
+            Total <span className="font-mono font-medium">{formatNotional(total)}</span>
             {" — "}
             <span className="text-chart-1">Shorts liq {buyPct}%</span>
             {" / "}

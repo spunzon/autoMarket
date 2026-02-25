@@ -321,9 +321,7 @@ class BinanceCollector:
                 params=params,
             )
             if resp.status_code >= 400:
-                logger.warning(
-                    "allForceOrders returned %d: %s", resp.status_code, resp.text[:200]
-                )
+                logger.warning("allForceOrders returned %d: %s", resp.status_code, resp.text[:200])
                 return []
             resp.raise_for_status()
 

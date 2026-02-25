@@ -42,10 +42,18 @@ from src.evaluation.metrics import compute_all_metrics
 
 # Base 18 features (same as EXP-005/008)
 SELECTED_FEATURES = [
-    "buy_sell_divergence", "trades_per_minute", "volume_ratio_4h",
-    "distance_to_low_24h", "volatility_1h", "return_1h", "return_12h",
-    "volume_ratio_1h", "return_4h", "buy_sell_ratio",
-    "distance_to_high_24h", "regime_transition_prob",
+    "buy_sell_divergence",
+    "trades_per_minute",
+    "volume_ratio_4h",
+    "distance_to_low_24h",
+    "volatility_1h",
+    "return_1h",
+    "return_12h",
+    "volume_ratio_1h",
+    "return_4h",
+    "buy_sell_ratio",
+    "distance_to_high_24h",
+    "regime_transition_prob",
 ]
 N_LAGS = 6
 
@@ -81,9 +89,9 @@ def load_ls_data() -> dict[str, dict[str, float]]:
     return ts_data
 
 
-def load_features_and_ls() -> (
-    tuple[np.ndarray, np.ndarray, list[str], np.ndarray, np.ndarray, list[str]]
-):
+def load_features_and_ls() -> tuple[
+    np.ndarray, np.ndarray, list[str], np.ndarray, np.ndarray, list[str]
+]:
     """Load feature data merged with L/S ratios.
 
     Returns:
@@ -100,10 +108,7 @@ def load_features_and_ls() -> (
     session = SessionLocal()
     try:
         rows = session.execute(
-            text(
-                "SELECT timestamp, feature_data, target "
-                "FROM features ORDER BY timestamp ASC"
-            )
+            text("SELECT timestamp, feature_data, target FROM features ORDER BY timestamp ASC")
         ).fetchall()
     finally:
         session.close()
@@ -126,8 +131,12 @@ def load_features_and_ls() -> (
     base_names = available + lag_names
 
     ls_feature_names = [
-        "ls_global_ratio", "ls_top_account_ratio", "ls_top_position_ratio",
-        "ls_top_vs_global", "ls_top_extreme_long", "ls_top_extreme_short",
+        "ls_global_ratio",
+        "ls_top_account_ratio",
+        "ls_top_position_ratio",
+        "ls_top_vs_global",
+        "ls_top_extreme_long",
+        "ls_top_extreme_short",
         "ls_top_ratio_change_3h",
     ]
     combined_names = base_names + ls_feature_names
@@ -137,9 +146,7 @@ def load_features_and_ls() -> (
     for i in range(N_LAGS, len(labeled)):
         ts_key = str(labeled[i][0])
         if ts_key in ls_data and "top_position" in ls_data[ts_key]:
-            all_top_position.append(
-                ls_data[ts_key]["top_position"]["ls_ratio"]
-            )
+            all_top_position.append(ls_data[ts_key]["top_position"]["ls_ratio"])
 
     if not all_top_position:
         print("ERROR: No overlapping timestamps between features and L/S data.")
@@ -147,8 +154,10 @@ def load_features_and_ls() -> (
 
     p25 = np.percentile(all_top_position, 25)
     p75 = np.percentile(all_top_position, 75)
-    print(f"Top position L/S ratio: P25={p25:.4f}, P75={p75:.4f}, "
-          f"mean={np.mean(all_top_position):.4f}")
+    print(
+        f"Top position L/S ratio: P25={p25:.4f}, P75={p75:.4f}, "
+        f"mean={np.mean(all_top_position):.4f}"
+    )
 
     # Build a lookup for top_position ls_ratio by index for 3h change
     idx_to_top_pos: dict[int, float] = {}
@@ -218,8 +227,13 @@ def load_features_and_ls() -> (
             change_3h = top_position_ratio - idx_to_top_pos[i - 3]
 
         ls_row = [
-            global_ratio, top_account_ratio, top_position_ratio,
-            top_vs_global, extreme_long, extreme_short, change_3h,
+            global_ratio,
+            top_account_ratio,
+            top_position_ratio,
+            top_vs_global,
+            extreme_long,
+            extreme_short,
+            change_3h,
         ]
 
         x_base_rows.append(base_row)
@@ -245,7 +259,10 @@ def load_features_and_ls() -> (
 
 
 def _train_predict(
-    model_name: str, x_train: np.ndarray, y_train: np.ndarray, x_test: np.ndarray,
+    model_name: str,
+    x_train: np.ndarray,
+    y_train: np.ndarray,
+    x_test: np.ndarray,
 ) -> np.ndarray:
     """Train model and return P(up) on test set."""
     if model_name == "logreg":
@@ -260,9 +277,15 @@ def _train_predict(
         import lightgbm as lgb
 
         model = lgb.LGBMClassifier(
-            n_estimators=200, learning_rate=0.05, num_leaves=31,
-            max_depth=6, min_child_samples=20, subsample=0.8,
-            colsample_bytree=0.8, random_state=42, verbose=-1,
+            n_estimators=200,
+            learning_rate=0.05,
+            num_leaves=31,
+            max_depth=6,
+            min_child_samples=20,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            random_state=42,
+            verbose=-1,
         )
         model.fit(x_train, y_train)
         return model.predict_proba(x_test)[:, 1]
@@ -271,9 +294,13 @@ def _train_predict(
 
 
 def walk_forward(
-    x_mat: np.ndarray, y_arr: np.ndarray, model_name: str,
-    train_window: int = 240, test_window: int = 60,
-    step: int = 60, min_train: int = 240,
+    x_mat: np.ndarray,
+    y_arr: np.ndarray,
+    model_name: str,
+    train_window: int = 240,
+    test_window: int = 60,
+    step: int = 60,
+    min_train: int = 240,
 ) -> dict:
     """Walk-forward validation adapted for small dataset."""
     n = len(y_arr)
@@ -285,8 +312,8 @@ def walk_forward(
         tr_start = max(0, test_start - train_window)
         x_tr = x_mat[tr_start:test_start]
         y_tr = y_arr[tr_start:test_start]
-        x_te = x_mat[test_start:test_start + test_window]
-        y_te = y_arr[test_start:test_start + test_window]
+        x_te = x_mat[test_start : test_start + test_window]
+        y_te = y_arr[test_start : test_start + test_window]
 
         if len(np.unique(y_tr)) < 2:
             test_start += step
@@ -294,10 +321,16 @@ def walk_forward(
 
         y_proba = _train_predict(model_name, x_tr, y_tr, x_te)
         m = compute_all_metrics(y_te, y_proba)
-        folds.append({
-            "fold": fold_idx, "train": len(y_tr), "test": len(y_te),
-            "acc": m.accuracy, "auc": m.roc_auc, "brier": m.brier_score,
-        })
+        folds.append(
+            {
+                "fold": fold_idx,
+                "train": len(y_tr),
+                "test": len(y_te),
+                "acc": m.accuracy,
+                "auc": m.roc_auc,
+                "brier": m.brier_score,
+            }
+        )
         all_true.append(y_te)
         all_proba.append(y_proba)
         fold_idx += 1
@@ -308,21 +341,32 @@ def walk_forward(
 
     agg_m = compute_all_metrics(np.concatenate(all_true), np.concatenate(all_proba))
     return {
-        "folds": folds, "n_folds": len(folds),
-        "agg": {"acc": agg_m.accuracy, "auc": agg_m.roc_auc,
-                "brier": agg_m.brier_score, "logloss": agg_m.log_loss},
+        "folds": folds,
+        "n_folds": len(folds),
+        "agg": {
+            "acc": agg_m.accuracy,
+            "auc": agg_m.roc_auc,
+            "brier": agg_m.brier_score,
+            "logloss": agg_m.log_loss,
+        },
     }
 
 
 def get_feature_importance(
-    x_mat: np.ndarray, y_arr: np.ndarray, names: list[str],
+    x_mat: np.ndarray,
+    y_arr: np.ndarray,
+    names: list[str],
 ) -> dict[str, float]:
     """LightGBM feature importance on full data."""
     import lightgbm as lgb
 
     model = lgb.LGBMClassifier(
-        n_estimators=200, learning_rate=0.05, num_leaves=31,
-        min_child_samples=20, random_state=42, verbose=-1,
+        n_estimators=200,
+        learning_rate=0.05,
+        num_leaves=31,
+        min_child_samples=20,
+        random_state=42,
+        verbose=-1,
     )
     model.fit(x_mat, y_arr)
     imps = model.feature_importances_
@@ -337,12 +381,16 @@ def print_results(label: str, result: dict) -> None:
         print("  No folds completed.\n")
         return
     for f in result["folds"]:
-        print(f"  Fold {f['fold']:>2}: train={f['train']}, test={f['test']}, "
-              f"acc={f['acc']:.3f}, auc={f['auc']:.3f}, brier={f['brier']:.4f}")
+        print(
+            f"  Fold {f['fold']:>2}: train={f['train']}, test={f['test']}, "
+            f"acc={f['acc']:.3f}, auc={f['auc']:.3f}, brier={f['brier']:.4f}"
+        )
     a = result["agg"]
-    print(f"  AGG: acc={a['acc']:.3f}, auc={a['auc']:.3f}, "
-          f"brier={a['brier']:.4f}, logloss={a['logloss']:.4f} "
-          f"({result['n_folds']} folds)")
+    print(
+        f"  AGG: acc={a['acc']:.3f}, auc={a['auc']:.3f}, "
+        f"brier={a['brier']:.4f}, logloss={a['logloss']:.4f} "
+        f"({result['n_folds']} folds)"
+    )
 
 
 def print_ls_statistics(x_ls: np.ndarray, ls_names: list[str]) -> None:
@@ -350,15 +398,16 @@ def print_ls_statistics(x_ls: np.ndarray, ls_names: list[str]) -> None:
     print("\n" + "=" * 70)
     print("LONG/SHORT RATIO FEATURE STATISTICS")
     print("=" * 70)
-    print(f"{'Feature':<25} {'Mean':>8} {'Std':>8} {'Min':>8} {'Max':>8} "
-          f"{'P25':>8} {'P75':>8}")
+    print(f"{'Feature':<25} {'Mean':>8} {'Std':>8} {'Min':>8} {'Max':>8} {'P25':>8} {'P75':>8}")
     print("-" * 74)
 
     for j, name in enumerate(ls_names):
         col = x_ls[:, j]
-        print(f"{name:<25} {col.mean():>8.4f} {col.std():>8.4f} "
-              f"{col.min():>8.4f} {col.max():>8.4f} "
-              f"{np.percentile(col, 25):>8.4f} {np.percentile(col, 75):>8.4f}")
+        print(
+            f"{name:<25} {col.mean():>8.4f} {col.std():>8.4f} "
+            f"{col.min():>8.4f} {col.max():>8.4f} "
+            f"{np.percentile(col, 25):>8.4f} {np.percentile(col, 75):>8.4f}"
+        )
 
 
 def main() -> None:
@@ -371,9 +420,7 @@ def main() -> None:
     print("NOTE: Small dataset → results are INDICATIVE, not conclusive.\n")
 
     # ---- Load data ----
-    x_ls, x_combined, y_arr, ls_names, combined_names, base_names = (
-        load_features_and_ls()
-    )
+    x_ls, x_combined, y_arr, ls_names, combined_names, base_names = load_features_and_ls()
 
     # ---- LS Feature statistics ----
     print_ls_statistics(x_ls, ls_names)
@@ -399,7 +446,7 @@ def main() -> None:
         results[config_name] = {}
         print(f"\n\n{'#' * 60}")
         print(f"# CONFIG {config_name}: {len(feat_names)} features")
-        print(f"# walk-forward: 240 train / 60 test / step 60")
+        print("# walk-forward: 240 train / 60 test / step 60")
         print(f"{'#' * 60}")
 
         for m in models:
@@ -425,31 +472,37 @@ def main() -> None:
     print(f"\n\n{'=' * 70}")
     print("SUMMARY: H-023 / EXP-015")
     print(f"{'=' * 70}")
-    print(f"\n{'Config':<15} {'Model':>10} {'Acc':>7} {'AUC':>7} "
-          f"{'Brier':>7} {'LogLoss':>8} {'Folds':>6}")
+    print(
+        f"\n{'Config':<15} {'Model':>10} {'Acc':>7} {'AUC':>7} "
+        f"{'Brier':>7} {'LogLoss':>8} {'Folds':>6}"
+    )
     print("-" * 62)
 
     for config_name in configs:
         for m in models:
             a = results[config_name][m].get("agg")
             if a:
-                print(f"{config_name:<15} {m:>10} {a['acc']:>7.3f} {a['auc']:>7.3f} "
-                      f"{a['brier']:>7.4f} {a['logloss']:>8.4f} "
-                      f"{results[config_name][m]['n_folds']:>6}")
+                print(
+                    f"{config_name:<15} {m:>10} {a['acc']:>7.3f} {a['auc']:>7.3f} "
+                    f"{a['brier']:>7.4f} {a['logloss']:>8.4f} "
+                    f"{results[config_name][m]['n_folds']:>6}"
+                )
 
     print(f"\n{'EXP-008 ref':<15} {'lightgbm':>10} {'0.507':>7} {'0.513':>7}")
     print(f"{'Baseline':<15} {'(random)':>10} {'0.500':>7} {'0.500':>7}")
 
     # ---- Per-fold stability ----
-    print(f"\n\nPer-fold AUC stability:")
+    print("\n\nPer-fold AUC stability:")
     for config_name in configs:
         for m in models:
             folds = results[config_name][m].get("folds", [])
             if folds:
                 aucs = [f["auc"] for f in folds]
-                print(f"  {config_name:<15} {m:>10}: "
-                      f"mean={np.mean(aucs):.3f}, std={np.std(aucs):.3f}, "
-                      f"min={np.min(aucs):.3f}, max={np.max(aucs):.3f}")
+                print(
+                    f"  {config_name:<15} {m:>10}: "
+                    f"mean={np.mean(aucs):.3f}, std={np.std(aucs):.3f}, "
+                    f"min={np.min(aucs):.3f}, max={np.max(aucs):.3f}"
+                )
 
     # ---- Verdict ----
     best_auc = 0.0
@@ -464,8 +517,8 @@ def main() -> None:
                 best_model = m
 
     print(f"\n\nBest AUC: {best_auc:.3f} ({best_config} + {best_model})")
-    print(f"Success threshold: AUC > 0.55")
-    print(f"Reject threshold: AUC < 0.52")
+    print("Success threshold: AUC > 0.55")
+    print("Reject threshold: AUC < 0.52")
 
     if best_auc > 0.55:
         print("\n=> SUCCESS: Long/Short ratio shows promising signal!")

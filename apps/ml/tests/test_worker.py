@@ -80,9 +80,7 @@ class TestCollectTick:
             instance.fetch_open_interest = _async_return(_sample_oi())
 
             poly_instance = MockPolyCollector.return_value
-            poly_instance.fetch_active_btc_markets = _async_return(
-                [_sample_polymarket()] * 2
-            )
+            poly_instance.fetch_active_btc_markets = _async_return([_sample_polymarket()] * 2)
 
             await collect_tick()
 
@@ -115,9 +113,7 @@ class TestCollectTick:
             instance.fetch_open_interest = _async_return(_sample_oi())
 
             poly_instance = MockPolyCollector.return_value
-            poly_instance.fetch_active_btc_markets = _async_return(
-                [_sample_polymarket()] * 2
-            )
+            poly_instance.fetch_active_btc_markets = _async_return([_sample_polymarket()] * 2)
 
             await collect_tick()
 

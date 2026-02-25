@@ -46,9 +46,7 @@ ALL_SOURCES: list[SourceConfig] = [
     SourceConfig("btc_klines_5m", timedelta(minutes=5), fillable=True),
     SourceConfig("eth_klines_1h", timedelta(hours=1), fillable=True),
     SourceConfig("funding", timedelta(hours=8), fillable=True),
-    SourceConfig(
-        "open_interest", timedelta(hours=1), fillable=True, max_backfill_days=30
-    ),
+    SourceConfig("open_interest", timedelta(hours=1), fillable=True, max_backfill_days=30),
     SourceConfig("polymarket", timedelta(hours=1), fillable=False),
     SourceConfig(
         "macro_es",
@@ -71,9 +69,7 @@ ALL_SOURCES: list[SourceConfig] = [
         max_backfill_days=730,
         market_hours_only=True,
     ),
-    SourceConfig(
-        "google_trends", timedelta(days=1), fillable=True, freshness_hours=48
-    ),
+    SourceConfig("google_trends", timedelta(days=1), fillable=True, freshness_hours=48),
 ]
 
 # Mapping from source name → (model class, column for timestamp, filters)
@@ -178,9 +174,7 @@ def detect_gaps(
     # (e.g., Polymarket stores datetime.now(UTC) → 13:03:22 for the
     # 13:00:00 slot, but a tight upper bound of 13:00:00 excludes it).
     query_until = aligned_until + timedelta(seconds=interval_secs)
-    existing = _query_existing_timestamps(
-        session, model, filters, aligned_since, query_until
-    )
+    existing = _query_existing_timestamps(session, model, filters, aligned_since, query_until)
     # Snap existing DB timestamps to the grid so non-aligned records
     # (e.g., 14:03:22 stored for a 1h source) match expected slots.
     existing_aligned = {_align_to_grid(ts, interval_secs) for ts in existing}
@@ -189,9 +183,7 @@ def detect_gaps(
     return missing[:MAX_GAP_RESULTS]
 
 
-def get_source_stats(
-    session: Session, source: SourceConfig
-) -> dict[str, int | datetime | None]:
+def get_source_stats(session: Session, source: SourceConfig) -> dict[str, int | datetime | None]:
     """Return total_records, last_data_at, first_data_at for a source."""
     if source.name not in _SOURCE_QUERY_MAP:
         return {"total_records": 0, "last_data_at": None, "first_data_at": None}

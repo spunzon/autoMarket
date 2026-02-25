@@ -17,7 +17,6 @@ from src.data.collectors.binance import BinanceCollector
 from src.data.collectors.google_trends import GoogleTrendsCollector
 from src.data.collectors.long_short import LongShortCollector
 from src.data.collectors.polymarket import PolymarketCollector
-from src.workers.smart_money_tick import smart_money_tick
 from src.data.collectors.yahoo import YahooCollector
 from src.data.db.health_queries import upsert_data_health
 from src.data.db.queries import (
@@ -29,6 +28,7 @@ from src.data.db.queries import (
     upsert_polymarket,
 )
 from src.data.db.session import SessionLocal
+from src.workers.smart_money_tick import smart_money_tick
 
 logger = logging.getLogger(__name__)
 
@@ -40,9 +40,9 @@ _last_macro_fetch: datetime | None = None
 _last_trends_fetch: datetime | None = None
 _last_ls_fetch: datetime | None = None
 
-MACRO_FETCH_INTERVAL_MINUTES = 55   # ~1 hour
+MACRO_FETCH_INTERVAL_MINUTES = 55  # ~1 hour
 TRENDS_FETCH_INTERVAL_MINUTES = 330  # ~6 hours
-LS_FETCH_INTERVAL_MINUTES = 55       # ~1 hour (L/S data updates hourly)
+LS_FETCH_INTERVAL_MINUTES = 55  # ~1 hour (L/S data updates hourly)
 
 MACRO_SYMBOLS = ["ES=F", "GC=F", "DX-Y.NYB"]
 _MACRO_SOURCE_MAP = {"ES=F": "macro_es", "GC=F": "macro_gc", "DX-Y.NYB": "macro_dxy"}
@@ -104,9 +104,7 @@ async def collect_tick() -> None:
 
     # -- BTC 5m Klines -------------------------------------------------
     try:
-        klines = await btc_collector.fetch_klines(
-            interval="5m", start_time=start, end_time=now
-        )
+        klines = await btc_collector.fetch_klines(interval="5m", start_time=start, end_time=now)
         if klines:
             session = SessionLocal()
             try:
@@ -136,9 +134,7 @@ async def collect_tick() -> None:
 
     # -- ETH 5m Klines -------------------------------------------------
     try:
-        eth_5m = await eth_collector.fetch_klines(
-            interval="5m", start_time=start, end_time=now
-        )
+        eth_5m = await eth_collector.fetch_klines(interval="5m", start_time=start, end_time=now)
         if eth_5m:
             session = SessionLocal()
             try:

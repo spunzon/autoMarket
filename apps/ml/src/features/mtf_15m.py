@@ -22,8 +22,13 @@ import pandas as pd
 
 FEATURES_PER_CANDLE = 7
 FEATURE_SUFFIXES = [
-    "ret", "range", "body_ratio", "upper_wick",
-    "lower_wick", "volume_ratio", "taker_buy_ratio",
+    "ret",
+    "range",
+    "body_ratio",
+    "upper_wick",
+    "lower_wick",
+    "volume_ratio",
+    "taker_buy_ratio",
 ]
 VOLUME_LOOKBACK = 8  # candles for rolling mean volume
 
@@ -62,15 +67,18 @@ def compute_candle_features(df_15m: pd.DataFrame) -> pd.DataFrame:
     vol_ma = vol_series.rolling(VOLUME_LOOKBACK, min_periods=1).mean().values
     vol_ratio = vol / np.where(vol_ma > 0, vol_ma, 1e-10)
 
-    return pd.DataFrame({
-        "ret": ret,
-        "range": rng,
-        "body_ratio": body,
-        "upper_wick": upper,
-        "lower_wick": lower,
-        "volume_ratio": vol_ratio,
-        "taker_buy_ratio": taker,
-    }, index=df_15m.index)
+    return pd.DataFrame(
+        {
+            "ret": ret,
+            "range": rng,
+            "body_ratio": body,
+            "upper_wick": upper,
+            "lower_wick": lower,
+            "volume_ratio": vol_ratio,
+            "taker_buy_ratio": taker,
+        },
+        index=df_15m.index,
+    )
 
 
 def build_sequence_features(
@@ -102,11 +110,7 @@ def build_sequence_features(
     ts_15m = pd.DatetimeIndex(df_15m.index)
 
     n_features = n_candles * FEATURES_PER_CANDLE
-    feature_names = [
-        f"vela_{i}_{suffix}"
-        for i in range(n_candles)
-        for suffix in FEATURE_SUFFIXES
-    ]
+    feature_names = [f"vela_{i}_{suffix}" for i in range(n_candles) for suffix in FEATURE_SUFFIXES]
 
     result = np.full((len(hourly_timestamps), n_features), np.nan)
 
@@ -122,8 +126,6 @@ def build_sequence_features(
         last_n = valid_indices[-n_candles:]
         for candle_pos, src_idx in enumerate(reversed(last_n)):
             start_col = candle_pos * FEATURES_PER_CANDLE
-            result[row_idx, start_col:start_col + FEATURES_PER_CANDLE] = (
-                feat_vals[src_idx]
-            )
+            result[row_idx, start_col : start_col + FEATURES_PER_CANDLE] = feat_vals[src_idx]
 
     return result, feature_names

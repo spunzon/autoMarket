@@ -160,9 +160,7 @@ class TestDetectGaps:
         """
         from unittest.mock import call, patch
 
-        source = SourceConfig(
-            "polymarket", timedelta(hours=1), fillable=False
-        )
+        source = SourceConfig("polymarket", timedelta(hours=1), fillable=False)
         # Simulate a health check at 13:45:30 with a 4-hour lookback
         since = datetime(2026, 1, 5, 9, 45, 30, tzinfo=UTC)
         until = datetime(2026, 1, 5, 13, 45, 30, tzinfo=UTC)
@@ -199,7 +197,7 @@ class TestDetectGaps:
             mock_query.call_args[0][0],  # session
             mock_query.call_args[0][1],  # model
             mock_query.call_args[0][2],  # filters
-            datetime(2026, 1, 5, 9, 0, tzinfo=UTC),   # aligned_since
+            datetime(2026, 1, 5, 9, 0, tzinfo=UTC),  # aligned_since
             datetime(2026, 1, 5, 14, 0, tzinfo=UTC),  # aligned_until + 1h
         )
         assert mock_query.call_args == expected_call

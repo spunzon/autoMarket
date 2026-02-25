@@ -73,9 +73,7 @@ _MACRO_SOURCE_MAP = {
 }
 
 
-async def _fill_klines(
-    source: SourceConfig, ranges: list[tuple[datetime, datetime]]
-) -> FillResult:
+async def _fill_klines(source: SourceConfig, ranges: list[tuple[datetime, datetime]]) -> FillResult:
     """Fill gaps for Binance kline sources."""
     from src.data.collectors.binance import BinanceCollector
 
@@ -167,9 +165,7 @@ async def _fill_open_interest(
     return result
 
 
-async def _fill_macro(
-    source: SourceConfig, ranges: list[tuple[datetime, datetime]]
-) -> FillResult:
+async def _fill_macro(source: SourceConfig, ranges: list[tuple[datetime, datetime]]) -> FillResult:
     """Fill gaps for macro kline sources (Yahoo Finance)."""
     from src.data.collectors.yahoo import YahooCollector
 
@@ -243,9 +239,7 @@ async def fill_gaps(source: SourceConfig, gaps: list[datetime]) -> FillResult:
             return FillResult(source=source.name)
 
     ranges = _group_contiguous(gaps, source.expected_interval)
-    logger.info(
-        "Filling %d gaps (%d ranges) for %s", len(gaps), len(ranges), source.name
-    )
+    logger.info("Filling %d gaps (%d ranges) for %s", len(gaps), len(ranges), source.name)
 
     if source.name in _KLINE_SOURCE_MAP:
         return await _fill_klines(source, ranges)

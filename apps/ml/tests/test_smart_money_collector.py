@@ -33,7 +33,7 @@ SAMPLE_EVENTS = [
                 "endDate": "2026-02-23T20:00:00Z",
                 "volume": "15000",
                 "outcomes": '["Up", "Down"]',
-                "outcomePrices": '[0.55, 0.45]',
+                "outcomePrices": "[0.55, 0.45]",
             }
         ],
     }
@@ -88,7 +88,7 @@ SAMPLE_RESOLVED_MARKET = [
     {
         "conditionId": "0xabc123",
         "outcomes": '["Up", "Down"]',
-        "outcomePrices": '[1.0, 0.0]',
+        "outcomePrices": "[1.0, 0.0]",
     }
 ]
 
@@ -254,7 +254,7 @@ class TestFetchMarketOutcome:
             {
                 "conditionId": "0xabc123",
                 "outcomes": '["Up", "Down"]',
-                "outcomePrices": '[0.0, 1.0]',
+                "outcomePrices": "[0.0, 1.0]",
             }
         ]
         mock_resp = _mock_response(resolved_down)

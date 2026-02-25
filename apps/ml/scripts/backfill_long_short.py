@@ -78,10 +78,17 @@ def main() -> None:
                     short_ratio = float(rec.get("shortAccount", rec.get("shortPosition", 0)))
                     ls_ratio = float(rec.get("longShortRatio", 0))
 
-                    cur.execute(INSERT_SQL, (
-                        ts, SYMBOL, source_name,
-                        long_ratio, short_ratio, ls_ratio,
-                    ))
+                    cur.execute(
+                        INSERT_SQL,
+                        (
+                            ts,
+                            SYMBOL,
+                            source_name,
+                            long_ratio,
+                            short_ratio,
+                            ls_ratio,
+                        ),
+                    )
                     inserted += cur.rowcount
 
                 conn.commit()

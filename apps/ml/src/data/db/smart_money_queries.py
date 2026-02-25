@@ -57,7 +57,7 @@ def upsert_market_snapshot(session: Session, data: MarketSnapshotData) -> str:
     result = session.execute(stmt)
     session.commit()
 
-    if result.rowcount == 0:
+    if getattr(result, "rowcount", 0) == 0:
         existing = session.execute(
             select(PolymarketMarketSnapshot.id).where(
                 PolymarketMarketSnapshot.condition_id == data.condition_id,
@@ -139,9 +139,7 @@ def upsert_trader_stats(session: Session, stats: list[TraderStatsData]) -> int:
     return len(rows)
 
 
-def update_market_outcome(
-    session: Session, condition_id: str, outcome: int
-) -> None:
+def update_market_outcome(session: Session, condition_id: str, outcome: int) -> None:
     """Set outcome on all snapshots for a condition_id."""
     session.execute(
         update(PolymarketMarketSnapshot)
@@ -168,8 +166,9 @@ def get_stale_wallets(
 
     cutoff = datetime.now(UTC) - timedelta(hours=max_age_hours)
     existing = session.execute(
-        select(PolymarketTraderStats.wallet, PolymarketTraderStats.last_updated)
-        .where(PolymarketTraderStats.wallet.in_(wallets))
+        select(PolymarketTraderStats.wallet, PolymarketTraderStats.last_updated).where(
+            PolymarketTraderStats.wallet.in_(wallets)
+        )
     ).all()
 
     fresh = {row.wallet for row in existing if row.last_updated and row.last_updated >= cutoff}
@@ -179,14 +178,18 @@ def get_stale_wallets(
 def get_unresolved_markets(session: Session) -> list[str]:
     """Return condition_ids with outcome=NULL and end_date already past."""
     now = datetime.now(UTC)
-    rows = session.execute(
-        select(PolymarketMarketSnapshot.condition_id)
-        .where(
-            PolymarketMarketSnapshot.outcome.is_(None),
-            PolymarketMarketSnapshot.end_date < now,
+    rows = (
+        session.execute(
+            select(PolymarketMarketSnapshot.condition_id)
+            .where(
+                PolymarketMarketSnapshot.outcome.is_(None),
+                PolymarketMarketSnapshot.end_date < now,
+            )
+            .distinct()
         )
-        .distinct()
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return list(rows)
 
 

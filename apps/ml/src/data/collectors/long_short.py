@@ -62,14 +62,16 @@ class LongShortCollector:
                         long_r = float(rec.get("longAccount", rec.get("longPosition", 0)))
                         short_r = float(rec.get("shortAccount", rec.get("shortPosition", 0)))
                         ls_r = float(rec.get("longShortRatio", 0))
-                        results.append(LongShortData(
-                            timestamp=ts,
-                            symbol=self.symbol,
-                            source=source_name,
-                            long_ratio=long_r,
-                            short_ratio=short_r,
-                            ls_ratio=ls_r,
-                        ))
+                        results.append(
+                            LongShortData(
+                                timestamp=ts,
+                                symbol=self.symbol,
+                                source=source_name,
+                                long_ratio=long_r,
+                                short_ratio=short_r,
+                                ls_ratio=ls_r,
+                            )
+                        )
                 except Exception:
                     logger.exception("Failed to fetch Binance L/S [%s]", source_name)
 
@@ -106,14 +108,16 @@ class LongShortCollector:
             long_r = float(rec["buyRatio"])
             short_r = float(rec["sellRatio"])
             ls_r = long_r / short_r if short_r > 0 else 1.0
-            results.append(LongShortData(
-                timestamp=ts,
-                symbol=self.symbol,
-                source="bybit_account",
-                long_ratio=long_r,
-                short_ratio=short_r,
-                ls_ratio=ls_r,
-            ))
+            results.append(
+                LongShortData(
+                    timestamp=ts,
+                    symbol=self.symbol,
+                    source="bybit_account",
+                    long_ratio=long_r,
+                    short_ratio=short_r,
+                    ls_ratio=ls_r,
+                )
+            )
 
         logger.info("Bybit L/S: %d records fetched", len(results))
         return results

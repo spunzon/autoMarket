@@ -158,9 +158,7 @@ class PolymarketMarketSnapshot(Base):
     outcome = Column(Integer, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
-    __table_args__ = (
-        UniqueConstraint("condition_id", "snapshot_time", name="uq_market_snapshot"),
-    )
+    __table_args__ = (UniqueConstraint("condition_id", "snapshot_time", name="uq_market_snapshot"),)
 
 
 class PolymarketHolderSnapshot(Base):

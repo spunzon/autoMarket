@@ -27,10 +27,18 @@ from src.evaluation.metrics import compute_all_metrics
 from src.features.regime import REGIME3_FEATURES, compute_regime3_trend_features
 
 PIPELINE_FEATURES = [
-    "buy_sell_divergence", "trades_per_minute", "volume_ratio_4h",
-    "distance_to_low_24h", "volatility_1h", "return_1h", "return_12h",
-    "volume_ratio_1h", "return_4h", "buy_sell_ratio",
-    "distance_to_high_24h", "regime_transition_prob",
+    "buy_sell_divergence",
+    "trades_per_minute",
+    "volume_ratio_4h",
+    "distance_to_low_24h",
+    "volatility_1h",
+    "return_1h",
+    "return_12h",
+    "volume_ratio_1h",
+    "return_4h",
+    "buy_sell_ratio",
+    "distance_to_high_24h",
+    "regime_transition_prob",
 ]
 N_LAGS = 6
 
@@ -40,8 +48,7 @@ def load_data():
     session = SessionLocal()
     try:
         rows = session.execute(
-            text("SELECT timestamp, feature_data, target "
-                 "FROM features ORDER BY timestamp ASC")
+            text("SELECT timestamp, feature_data, target FROM features ORDER BY timestamp ASC")
         ).fetchall()
     finally:
         session.close()
@@ -118,11 +125,15 @@ def load_data():
     print(f"Skipped {skip}. Usable: {len(y)} ({n_up} up = {n_up / len(y) * 100:.1f}%)")
     print(f"Configs: A={len(names_a)}f, B={len(names_b)}f, C={len(names_c)}f\n")
 
-    return {
-        "A": (np.array(rows_a), y, names_a),
-        "B": (np.array(rows_b), y, names_b),
-        "C": (np.array(rows_c), y, names_c),
-    }, r3, ret
+    return (
+        {
+            "A": (np.array(rows_a), y, names_a),
+            "B": (np.array(rows_b), y, names_b),
+            "C": (np.array(rows_c), y, names_c),
+        },
+        r3,
+        ret,
+    )
 
 
 def _train_predict(name, xtr, ytr, xte):
@@ -134,9 +145,15 @@ def _train_predict(name, xtr, ytr, xte):
     import lightgbm as lgb
 
     m = lgb.LGBMClassifier(
-        n_estimators=200, learning_rate=0.05, num_leaves=31, max_depth=6,
-        min_child_samples=20, subsample=0.8, colsample_bytree=0.8,
-        random_state=42, verbose=-1,
+        n_estimators=200,
+        learning_rate=0.05,
+        num_leaves=31,
+        max_depth=6,
+        min_child_samples=20,
+        subsample=0.8,
+        colsample_bytree=0.8,
+        random_state=42,
+        verbose=-1,
     )
     m.fit(xtr, ytr)
     return m.predict_proba(xte)[:, 1]
@@ -149,14 +166,22 @@ def walk_forward(x, y, model, tw=240, test=168, step=168, mt=336):
     while ts + test <= n:
         s = max(0, ts - tw)
         xtr, ytr = x[s:ts], y[s:ts]
-        xte, yte = x[ts:ts + test], y[ts:ts + test]
+        xte, yte = x[ts : ts + test], y[ts : ts + test]
         if len(np.unique(ytr)) < 2:
             ts += step
             continue
         yp = _train_predict(model, xtr, ytr, xte)
         m = compute_all_metrics(yte, yp)
-        folds.append({"fold": fi, "train": len(ytr), "test": len(yte),
-                       "acc": m.accuracy, "auc": m.roc_auc, "brier": m.brier_score})
+        folds.append(
+            {
+                "fold": fi,
+                "train": len(ytr),
+                "test": len(yte),
+                "acc": m.accuracy,
+                "auc": m.roc_auc,
+                "brier": m.brier_score,
+            }
+        )
         at.append(yte)
         ap.append(yp)
         fi += 1
@@ -165,9 +190,14 @@ def walk_forward(x, y, model, tw=240, test=168, step=168, mt=336):
         return {"folds": [], "agg": None, "n_folds": 0}
     agg = compute_all_metrics(np.concatenate(at), np.concatenate(ap))
     return {
-        "folds": folds, "n_folds": len(folds),
-        "agg": {"acc": agg.accuracy, "auc": agg.roc_auc,
-                "brier": agg.brier_score, "logloss": agg.log_loss},
+        "folds": folds,
+        "n_folds": len(folds),
+        "agg": {
+            "acc": agg.accuracy,
+            "auc": agg.roc_auc,
+            "brier": agg.brier_score,
+            "logloss": agg.log_loss,
+        },
     }
 
 
@@ -185,8 +215,10 @@ def main():
         cnt = int(mask.sum())
         idx = valid.index[mask]
         mr = returns[idx].mean() * 100 if cnt > 0 else 0
-        print(f"  State {s} ({nm:>8}): {cnt:>5} hours ({cnt / len(valid) * 100:5.1f}%), "
-              f"mean_ret={mr:+.4f}%")
+        print(
+            f"  State {s} ({nm:>8}): {cnt:>5} hours ({cnt / len(valid) * 100:5.1f}%), "
+            f"mean_ret={mr:+.4f}%"
+        )
 
     # === Walk-forward evaluation ===
     results = {}
@@ -203,12 +235,16 @@ def main():
             print(f"\n  --- {mn.upper()} ---")
             if r["folds"]:
                 for f in r["folds"]:
-                    print(f"  Fold {f['fold']:>2}: train={f['train']}, "
-                          f"acc={f['acc']:.3f}, auc={f['auc']:.3f}")
+                    print(
+                        f"  Fold {f['fold']:>2}: train={f['train']}, "
+                        f"acc={f['acc']:.3f}, auc={f['auc']:.3f}"
+                    )
                 a = r["agg"]
-                print(f"  AGG: acc={a['acc']:.3f}, auc={a['auc']:.3f}, "
-                      f"brier={a['brier']:.4f}, logloss={a['logloss']:.4f} "
-                      f"({r['n_folds']} folds)")
+                print(
+                    f"  AGG: acc={a['acc']:.3f}, auc={a['auc']:.3f}, "
+                    f"brier={a['brier']:.4f}, logloss={a['logloss']:.4f} "
+                    f"({r['n_folds']} folds)"
+                )
 
     # === Feature importance ===
     print(f"\n{'=' * 60}")
@@ -219,8 +255,12 @@ def main():
     for ck in ["A", "C"]:
         x, y, names = configs[ck]
         m = lgb.LGBMClassifier(
-            n_estimators=200, learning_rate=0.05, num_leaves=31,
-            min_child_samples=20, random_state=42, verbose=-1,
+            n_estimators=200,
+            learning_rate=0.05,
+            num_leaves=31,
+            min_child_samples=20,
+            random_state=42,
+            verbose=-1,
         )
         m.fit(x, y)
         imp = m.feature_importances_
@@ -236,8 +276,7 @@ def main():
     print(f"\n\n{'=' * 70}")
     print("SUMMARY — H-012 (EXP-009)")
     print("=" * 70)
-    print(f"\n  {'Cfg':<5} {'Model':<10} {'Acc':>7} {'AUC':>7} "
-          f"{'Brier':>7} {'Folds':>5}")
+    print(f"\n  {'Cfg':<5} {'Model':<10} {'Acc':>7} {'AUC':>7} {'Brier':>7} {'Folds':>5}")
     print(f"  {'-' * 45}")
     best_auc, best_lbl = 0.0, ""
     for ck in ["A", "B", "C"]:
@@ -245,13 +284,15 @@ def main():
             a = results[ck][mn].get("agg")
             if a:
                 nf = results[ck][mn]["n_folds"]
-                print(f"  {ck:<5} {mn:<10} {a['acc']:>7.3f} {a['auc']:>7.3f} "
-                      f"{a['brier']:>7.4f} {nf:>5}")
+                print(
+                    f"  {ck:<5} {mn:<10} {a['acc']:>7.3f} {a['auc']:>7.3f} "
+                    f"{a['brier']:>7.4f} {nf:>5}"
+                )
                 if a["auc"] > best_auc:
                     best_auc = a["auc"]
                     best_lbl = f"{ck}+{mn}"
 
-    print(f"\n  Baseline: EXP-008 -> 50.7% acc, 0.513 AUC (49 folds)")
+    print("\n  Baseline: EXP-008 -> 50.7% acc, 0.513 AUC (49 folds)")
     print(f"  Best: {best_lbl} -> AUC {best_auc:.3f}")
     if best_auc > 0.53:
         print("  => SUCCESS: H-012 confirmed (AUC > 0.53)")

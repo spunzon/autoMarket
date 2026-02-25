@@ -25,17 +25,30 @@ from src.evaluation.metrics import compute_all_metrics
 
 # --- The 18 selected features from EXP-005/006 ---
 SELECTED_FEATURES = [
-    "buy_sell_divergence", "trades_per_minute", "volume_ratio_4h",
-    "distance_to_low_24h", "volatility_1h", "return_1h", "return_12h",
-    "volume_ratio_1h", "return_4h", "buy_sell_ratio",
-    "distance_to_high_24h", "regime_transition_prob",
+    "buy_sell_divergence",
+    "trades_per_minute",
+    "volume_ratio_4h",
+    "distance_to_low_24h",
+    "volatility_1h",
+    "return_1h",
+    "return_12h",
+    "volume_ratio_1h",
+    "return_4h",
+    "buy_sell_ratio",
+    "distance_to_high_24h",
+    "regime_transition_prob",
 ]
 N_LAGS = 6
 
 # --- OFI feature names ---
 OFI_FEATURES = [
-    "ofi_5m", "ofi_15m", "ofi_30m", "ofi_60m",
-    "ofi_momentum", "ofi_extreme", "volume_spike",
+    "ofi_5m",
+    "ofi_15m",
+    "ofi_30m",
+    "ofi_60m",
+    "ofi_momentum",
+    "ofi_extreme",
+    "volume_spike",
 ]
 
 
@@ -86,11 +99,11 @@ def compute_ofi_features(hourly_ts, klines_5m: dict) -> dict | None:
         total_buy = sum(c["taker_buy"] for c in candles)
         return total_buy / total_vol
 
-    ofi_5m = buy_ratio(slots[-1:])       # last 1 candle (5 min)
-    ofi_15m = buy_ratio(slots[-3:])      # last 3 candles (15 min)
-    ofi_30m = buy_ratio(slots[-6:])      # last 6 candles (30 min)
-    ofi_60m = buy_ratio(slots)           # all 12 candles (60 min)
-    ofi_momentum = ofi_15m - ofi_60m     # recent vs full hour
+    ofi_5m = buy_ratio(slots[-1:])  # last 1 candle (5 min)
+    ofi_15m = buy_ratio(slots[-3:])  # last 3 candles (15 min)
+    ofi_30m = buy_ratio(slots[-6:])  # last 6 candles (30 min)
+    ofi_60m = buy_ratio(slots)  # all 12 candles (60 min)
+    ofi_momentum = ofi_15m - ofi_60m  # recent vs full hour
 
     ofi_extreme = 1.0 if (ofi_5m > 0.7 or ofi_5m < 0.3) else 0.0
 
@@ -118,10 +131,7 @@ def load_data():
     try:
         # Load hourly features
         rows = session.execute(
-            text(
-                "SELECT timestamp, feature_data, target "
-                "FROM features ORDER BY timestamp ASC"
-            )
+            text("SELECT timestamp, feature_data, target FROM features ORDER BY timestamp ASC")
         ).fetchall()
 
         # Load 5m klines
@@ -136,9 +146,7 @@ def load_data():
     labeled = [(r[0], r[1], r[2]) for r in rows if r[2] is not None]
     print(f"Loaded {len(labeled)} labeled feature rows")
 
-    all_feats = [
-        fd if isinstance(fd, dict) else json.loads(fd) for _, fd, _ in labeled
-    ]
+    all_feats = [fd if isinstance(fd, dict) else json.loads(fd) for _, fd, _ in labeled]
 
     # Check available pipeline features
     available = [f for f in SELECTED_FEATURES if f in all_feats[0]]
@@ -219,7 +227,9 @@ def load_data():
 
     print(f"\nDataset: {len(y_arr)} samples")
     print(f"Target: {n_up} up ({pct:.1f}%) / {len(y_arr) - n_up} down")
-    print(f"Combined features: {x_combined.shape[1]} ({len(pipeline_names)} pipeline + {len(OFI_FEATURES)} OFI)")
+    print(
+        f"Combined features: {x_combined.shape[1]} ({len(pipeline_names)} pipeline + {len(OFI_FEATURES)} OFI)"
+    )
     print(f"Timestamps: {timestamps[0]} → {timestamps[-1]}\n")
 
     return {
@@ -245,9 +255,15 @@ def _train_predict(
         import lightgbm as lgb
 
         model = lgb.LGBMClassifier(
-            n_estimators=200, learning_rate=0.05, num_leaves=31,
-            max_depth=6, min_child_samples=20, subsample=0.8,
-            colsample_bytree=0.8, random_state=42, verbose=-1,
+            n_estimators=200,
+            learning_rate=0.05,
+            num_leaves=31,
+            max_depth=6,
+            min_child_samples=20,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            random_state=42,
+            verbose=-1,
         )
         model.fit(x_train, y_train)
         return model.predict_proba(x_test)[:, 1]
@@ -256,9 +272,13 @@ def _train_predict(
 
 
 def walk_forward(
-    x_mat: np.ndarray, y_arr: np.ndarray, model_name: str,
-    train_window: int = 240, test_window: int = 168,
-    step: int = 168, min_train: int = 336,
+    x_mat: np.ndarray,
+    y_arr: np.ndarray,
+    model_name: str,
+    train_window: int = 240,
+    test_window: int = 168,
+    step: int = 168,
+    min_train: int = 336,
 ) -> dict:
     """Walk-forward validation."""
     n = len(y_arr)
@@ -271,8 +291,8 @@ def walk_forward(
         tr_start = max(0, test_start - train_window)
         x_tr = x_mat[tr_start:test_start]
         y_tr = y_arr[tr_start:test_start]
-        x_te = x_mat[test_start:test_start + test_window]
-        y_te = y_arr[test_start:test_start + test_window]
+        x_te = x_mat[test_start : test_start + test_window]
+        y_te = y_arr[test_start : test_start + test_window]
 
         if len(np.unique(y_tr)) < 2:
             test_start += step
@@ -280,10 +300,16 @@ def walk_forward(
 
         y_proba = _train_predict(model_name, x_tr, y_tr, x_te)
         m = compute_all_metrics(y_te, y_proba)
-        folds.append({
-            "fold": fold_idx, "train": len(y_tr), "test": len(y_te),
-            "acc": m.accuracy, "auc": m.roc_auc, "brier": m.brier_score,
-        })
+        folds.append(
+            {
+                "fold": fold_idx,
+                "train": len(y_tr),
+                "test": len(y_te),
+                "acc": m.accuracy,
+                "auc": m.roc_auc,
+                "brier": m.brier_score,
+            }
+        )
         all_true.append(y_te)
         all_proba.append(y_proba)
         fold_idx += 1
@@ -294,21 +320,32 @@ def walk_forward(
 
     agg_m = compute_all_metrics(np.concatenate(all_true), np.concatenate(all_proba))
     return {
-        "folds": folds, "n_folds": len(folds),
-        "agg": {"acc": agg_m.accuracy, "auc": agg_m.roc_auc,
-                "brier": agg_m.brier_score, "logloss": agg_m.log_loss},
+        "folds": folds,
+        "n_folds": len(folds),
+        "agg": {
+            "acc": agg_m.accuracy,
+            "auc": agg_m.roc_auc,
+            "brier": agg_m.brier_score,
+            "logloss": agg_m.log_loss,
+        },
     }
 
 
 def get_feature_importance(
-    x_mat: np.ndarray, y_arr: np.ndarray, names: list[str],
+    x_mat: np.ndarray,
+    y_arr: np.ndarray,
+    names: list[str],
 ) -> dict[str, float]:
     """LightGBM feature importance on full data."""
     import lightgbm as lgb
 
     model = lgb.LGBMClassifier(
-        n_estimators=200, learning_rate=0.05, num_leaves=31,
-        min_child_samples=20, random_state=42, verbose=-1,
+        n_estimators=200,
+        learning_rate=0.05,
+        num_leaves=31,
+        min_child_samples=20,
+        random_state=42,
+        verbose=-1,
     )
     model.fit(x_mat, y_arr)
     imps = model.feature_importances_
@@ -323,12 +360,16 @@ def print_results(label: str, result: dict) -> None:
         print("  No folds completed.\n")
         return
     for f in result["folds"]:
-        print(f"  Fold {f['fold']:>2}: train={f['train']}, "
-              f"acc={f['acc']:.3f}, auc={f['auc']:.3f}, brier={f['brier']:.4f}")
+        print(
+            f"  Fold {f['fold']:>2}: train={f['train']}, "
+            f"acc={f['acc']:.3f}, auc={f['auc']:.3f}, brier={f['brier']:.4f}"
+        )
     a = result["agg"]
-    print(f"  AGG: acc={a['acc']:.3f}, auc={a['auc']:.3f}, "
-          f"brier={a['brier']:.4f}, logloss={a['logloss']:.4f} "
-          f"({result['n_folds']} folds)")
+    print(
+        f"  AGG: acc={a['acc']:.3f}, auc={a['auc']:.3f}, "
+        f"brier={a['brier']:.4f}, logloss={a['logloss']:.4f} "
+        f"({result['n_folds']} folds)"
+    )
 
 
 def main() -> None:
@@ -406,8 +447,10 @@ def main() -> None:
     print(f"{'=' * 60}")
     for i, name in enumerate(OFI_FEATURES):
         vals = x_ofi[:, i]
-        print(f"  {name:<18} mean={vals.mean():.4f}  std={vals.std():.4f}  "
-              f"min={vals.min():.4f}  max={vals.max():.4f}")
+        print(
+            f"  {name:<18} mean={vals.mean():.4f}  std={vals.std():.4f}  "
+            f"min={vals.min():.4f}  max={vals.max():.4f}"
+        )
 
     # ============================================================
     # SUMMARY
@@ -415,10 +458,9 @@ def main() -> None:
     print("\n\n" + "=" * 70)
     print("SUMMARY — EXP-007 (H-003: Order Flow Imbalance)")
     print("=" * 70)
-    print(f"\nBaseline (EXP-006 best): LightGBM 240h → acc=0.527, auc=0.528\n")
+    print("\nBaseline (EXP-006 best): LightGBM 240h → acc=0.527, auc=0.528\n")
 
-    print(f"  {'Config':<30} {'Model':<10} {'Acc':>7} {'AUC':>7} "
-          f"{'Brier':>7} {'vs baseline':>12}")
+    print(f"  {'Config':<30} {'Model':<10} {'Acc':>7} {'AUC':>7} {'Brier':>7} {'vs baseline':>12}")
     print("  " + "-" * 78)
 
     baseline_acc = 0.527
@@ -431,9 +473,11 @@ def main() -> None:
         model = parts[1].upper()
         delta = a["acc"] - baseline_acc
         sign = "+" if delta >= 0 else ""
-        print(f"  {config + ' (' + model + ')':<30} {model:<10} "
-              f"{a['acc']:>7.3f} {a['auc']:>7.3f} {a['brier']:>7.4f} "
-              f"{sign}{delta:>+.3f}")
+        print(
+            f"  {config + ' (' + model + ')':<30} {model:<10} "
+            f"{a['acc']:>7.3f} {a['auc']:>7.3f} {a['brier']:>7.4f} "
+            f"{sign}{delta:>+.3f}"
+        )
 
     # Determine verdict
     combined_lgb = results.get("combined_lightgbm", {}).get("agg", {})

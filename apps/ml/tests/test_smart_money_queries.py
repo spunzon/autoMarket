@@ -124,11 +124,13 @@ class TestInsertHolderSnapshots:
         count = insert_holder_snapshots(session, sid, [_holder(), _holder("0xwallet2", 1)])
         assert count == 2
 
-        rows = session.execute(
-            select(PolymarketHolderSnapshot).where(
-                PolymarketHolderSnapshot.snapshot_id == sid
+        rows = (
+            session.execute(
+                select(PolymarketHolderSnapshot).where(PolymarketHolderSnapshot.snapshot_id == sid)
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert len(rows) == 2
 
     def test_empty_list(self, session: Session):
@@ -146,9 +148,7 @@ class TestUpsertTraderStats:
         assert count == 1
 
         row = session.execute(
-            select(PolymarketTraderStats).where(
-                PolymarketTraderStats.wallet == "0xwallet1"
-            )
+            select(PolymarketTraderStats).where(PolymarketTraderStats.wallet == "0xwallet1")
         ).scalar_one()
         assert row.pnl == 15000.0
 
@@ -157,18 +157,14 @@ class TestUpsertTraderStats:
         upsert_trader_stats(session, [_trader(pnl=20000.0)])
 
         row = session.execute(
-            select(PolymarketTraderStats).where(
-                PolymarketTraderStats.wallet == "0xwallet1"
-            )
+            select(PolymarketTraderStats).where(PolymarketTraderStats.wallet == "0xwallet1")
         ).scalar_one()
         assert row.pnl == 20000.0
 
     def test_updates_timestamp(self, session: Session):
         upsert_trader_stats(session, [_trader()])
         row1 = session.execute(
-            select(PolymarketTraderStats).where(
-                PolymarketTraderStats.wallet == "0xwallet1"
-            )
+            select(PolymarketTraderStats).where(PolymarketTraderStats.wallet == "0xwallet1")
         ).scalar_one()
         ts1 = row1.last_updated
 
@@ -176,9 +172,7 @@ class TestUpsertTraderStats:
         # Need to expire cached attributes to see the DB update
         session.expire_all()
         row2 = session.execute(
-            select(PolymarketTraderStats).where(
-                PolymarketTraderStats.wallet == "0xwallet1"
-            )
+            select(PolymarketTraderStats).where(PolymarketTraderStats.wallet == "0xwallet1")
         ).scalar_one()
         assert row2.last_updated >= ts1
 
@@ -244,11 +238,15 @@ class TestUpdateMarketOutcome:
 
         update_market_outcome(session, "0xtest", 1)
 
-        rows = session.execute(
-            select(PolymarketMarketSnapshot).where(
-                PolymarketMarketSnapshot.condition_id == "0xtest"
+        rows = (
+            session.execute(
+                select(PolymarketMarketSnapshot).where(
+                    PolymarketMarketSnapshot.condition_id == "0xtest"
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert all(r.outcome == 1 for r in rows)
 
 

@@ -29,10 +29,18 @@ from src.features.mtf_15m import build_sequence_features
 
 # 18 base features from EXP-005
 SELECTED_FEATURES = [
-    "buy_sell_divergence", "trades_per_minute", "volume_ratio_4h",
-    "distance_to_low_24h", "volatility_1h", "return_1h", "return_12h",
-    "volume_ratio_1h", "return_4h", "buy_sell_ratio",
-    "distance_to_high_24h", "regime_transition_prob",
+    "buy_sell_divergence",
+    "trades_per_minute",
+    "volume_ratio_4h",
+    "distance_to_low_24h",
+    "volatility_1h",
+    "return_1h",
+    "return_12h",
+    "volume_ratio_1h",
+    "return_4h",
+    "buy_sell_ratio",
+    "distance_to_high_24h",
+    "regime_transition_prob",
 ]
 N_LAGS = 6
 
@@ -56,20 +64,25 @@ def load_15m_klines() -> pd.DataFrame:
     finally:
         session.close()
 
-    df = pd.DataFrame(rows, columns=[
-        "timestamp", "open", "high", "low", "close",
-        "volume", "taker_buy_volume",
-    ])
+    df = pd.DataFrame(
+        rows,
+        columns=[
+            "timestamp",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "taker_buy_volume",
+        ],
+    )
     df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
     df = df.set_index("timestamp")
-    print(f"Loaded {len(df)} 15m klines "
-          f"({df.index.min()} to {df.index.max()})")
+    print(f"Loaded {len(df)} 15m klines ({df.index.min()} to {df.index.max()})")
     return df
 
 
-def load_hourly_data() -> tuple[
-    np.ndarray, np.ndarray, list[str], list
-]:
+def load_hourly_data() -> tuple[np.ndarray, np.ndarray, list[str], list]:
     """Load 18 base features + 6 lags from the features table.
 
     Returns (X_base, y, feature_names, timestamps).
@@ -77,10 +90,7 @@ def load_hourly_data() -> tuple[
     session = SessionLocal()
     try:
         rows = session.execute(
-            text(
-                "SELECT timestamp, feature_data, target "
-                "FROM features ORDER BY timestamp ASC"
-            )
+            text("SELECT timestamp, feature_data, target FROM features ORDER BY timestamp ASC")
         ).fetchall()
     finally:
         session.close()
@@ -92,10 +102,7 @@ def load_hourly_data() -> tuple[
     labeled = [(r[0], r[1], r[2]) for r in rows if r[2] is not None]
     print(f"Loaded {len(labeled)} labeled hourly rows")
 
-    all_feats = [
-        fd if isinstance(fd, dict) else json.loads(fd)
-        for _, fd, _ in labeled
-    ]
+    all_feats = [fd if isinstance(fd, dict) else json.loads(fd) for _, fd, _ in labeled]
 
     available = [f for f in SELECTED_FEATURES if f in all_feats[0]]
     return_1h_vals = [fd.get("return_1h") for fd in all_feats]
@@ -113,8 +120,7 @@ def load_hourly_data() -> tuple[
 
         for fn in available:
             v = feat.get(fn)
-            if v is None or (isinstance(v, float)
-                             and (np.isnan(v) or np.isinf(v))):
+            if v is None or (isinstance(v, float) and (np.isnan(v) or np.isinf(v))):
                 valid = False
                 break
             row.append(float(v))
@@ -126,8 +132,7 @@ def load_hourly_data() -> tuple[
         lag_valid = True
         for k in range(1, N_LAGS + 1):
             v = return_1h_vals[i - k]
-            if v is None or (isinstance(v, float)
-                             and (np.isnan(v) or np.isinf(v))):
+            if v is None or (isinstance(v, float) and (np.isnan(v) or np.isinf(v))):
                 lag_valid = False
                 break
             row.append(float(v))
@@ -147,7 +152,9 @@ def load_hourly_data() -> tuple[
 
 
 def _train_predict(
-    model_name: str, x_train: np.ndarray, y_train: np.ndarray,
+    model_name: str,
+    x_train: np.ndarray,
+    y_train: np.ndarray,
     x_test: np.ndarray,
 ) -> np.ndarray:
     """Train model and return P(up) on test set."""
@@ -163,9 +170,15 @@ def _train_predict(
         import lightgbm as lgb
 
         model = lgb.LGBMClassifier(
-            n_estimators=200, learning_rate=0.05, num_leaves=31,
-            max_depth=6, min_child_samples=20, subsample=0.8,
-            colsample_bytree=0.8, random_state=42, verbose=-1,
+            n_estimators=200,
+            learning_rate=0.05,
+            num_leaves=31,
+            max_depth=6,
+            min_child_samples=20,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            random_state=42,
+            verbose=-1,
         )
         model.fit(x_train, y_train)
         return model.predict_proba(x_test)[:, 1]
@@ -174,9 +187,13 @@ def _train_predict(
 
 
 def walk_forward(
-    x_mat: np.ndarray, y_arr: np.ndarray, model_name: str,
-    train_window: int = 240, test_window: int = 168,
-    step: int = 168, min_train: int = 336,
+    x_mat: np.ndarray,
+    y_arr: np.ndarray,
+    model_name: str,
+    train_window: int = 240,
+    test_window: int = 168,
+    step: int = 168,
+    min_train: int = 336,
 ) -> dict:
     """Walk-forward validation."""
     n = len(y_arr)
@@ -189,8 +206,8 @@ def walk_forward(
         tr_start = max(0, test_start - train_window)
         x_tr = x_mat[tr_start:test_start]
         y_tr = y_arr[tr_start:test_start]
-        x_te = x_mat[test_start:test_start + test_window]
-        y_te = y_arr[test_start:test_start + test_window]
+        x_te = x_mat[test_start : test_start + test_window]
+        y_te = y_arr[test_start : test_start + test_window]
 
         if len(np.unique(y_tr)) < 2:
             test_start += step
@@ -198,10 +215,16 @@ def walk_forward(
 
         y_proba = _train_predict(model_name, x_tr, y_tr, x_te)
         m = compute_all_metrics(y_te, y_proba)
-        folds.append({
-            "fold": fold_idx, "train": len(y_tr), "test": len(y_te),
-            "acc": m.accuracy, "auc": m.roc_auc, "brier": m.brier_score,
-        })
+        folds.append(
+            {
+                "fold": fold_idx,
+                "train": len(y_tr),
+                "test": len(y_te),
+                "acc": m.accuracy,
+                "auc": m.roc_auc,
+                "brier": m.brier_score,
+            }
+        )
         all_true.append(y_te)
         all_proba.append(y_proba)
         fold_idx += 1
@@ -210,27 +233,34 @@ def walk_forward(
     if not folds:
         return {"folds": [], "agg": None, "n_folds": 0}
 
-    agg_m = compute_all_metrics(
-        np.concatenate(all_true), np.concatenate(all_proba)
-    )
+    agg_m = compute_all_metrics(np.concatenate(all_true), np.concatenate(all_proba))
     return {
-        "folds": folds, "n_folds": len(folds),
+        "folds": folds,
+        "n_folds": len(folds),
         "agg": {
-            "acc": agg_m.accuracy, "auc": agg_m.roc_auc,
-            "brier": agg_m.brier_score, "logloss": agg_m.log_loss,
+            "acc": agg_m.accuracy,
+            "auc": agg_m.roc_auc,
+            "brier": agg_m.brier_score,
+            "logloss": agg_m.log_loss,
         },
     }
 
 
 def get_feature_importance(
-    x_mat: np.ndarray, y_arr: np.ndarray, names: list[str],
+    x_mat: np.ndarray,
+    y_arr: np.ndarray,
+    names: list[str],
 ) -> dict[str, float]:
     """LightGBM feature importance on full data."""
     import lightgbm as lgb
 
     model = lgb.LGBMClassifier(
-        n_estimators=200, learning_rate=0.05, num_leaves=31,
-        min_child_samples=20, random_state=42, verbose=-1,
+        n_estimators=200,
+        learning_rate=0.05,
+        num_leaves=31,
+        min_child_samples=20,
+        random_state=42,
+        verbose=-1,
     )
     model.fit(x_mat, y_arr)
     imps = model.feature_importances_
@@ -245,18 +275,21 @@ def print_results(label: str, result: dict) -> None:
         print("  No folds completed.\n")
         return
     for f in result["folds"][:5]:
-        print(f"  Fold {f['fold']:>2}: train={f['train']}, "
-              f"acc={f['acc']:.3f}, auc={f['auc']:.3f}")
+        print(f"  Fold {f['fold']:>2}: train={f['train']}, acc={f['acc']:.3f}, auc={f['auc']:.3f}")
     if len(result["folds"]) > 5:
         print(f"  ... ({len(result['folds']) - 5} more folds)")
     a = result["agg"]
-    print(f"  AGG: acc={a['acc']:.3f}, auc={a['auc']:.3f}, "
-          f"brier={a['brier']:.4f}, logloss={a['logloss']:.4f} "
-          f"({result['n_folds']} folds)")
+    print(
+        f"  AGG: acc={a['acc']:.3f}, auc={a['auc']:.3f}, "
+        f"brier={a['brier']:.4f}, logloss={a['logloss']:.4f} "
+        f"({result['n_folds']} folds)"
+    )
 
 
 def analyze_position_importance(
-    x_seq: np.ndarray, y: np.ndarray, n_candles: int,
+    x_seq: np.ndarray,
+    y: np.ndarray,
+    n_candles: int,
     seq_names: list[str],
 ) -> None:
     """Analyze which candle positions have most importance."""
@@ -265,7 +298,6 @@ def analyze_position_importance(
     # Aggregate importance by candle position
     from src.features.mtf_15m import (
         FEATURE_SUFFIXES,
-        FEATURES_PER_CANDLE,
     )
 
     pos_imp = {}
@@ -276,7 +308,7 @@ def analyze_position_importance(
             total += imp.get(name, 0.0)
         pos_imp[i] = total
 
-    print(f"\n  Importance by candle position (0=most recent):")
+    print("\n  Importance by candle position (0=most recent):")
     for pos in sorted(pos_imp.keys()):
         bar = "#" * int(pos_imp[pos] * 200)
         print(f"    vela_{pos}: {pos_imp[pos]:.3f}  {bar}")
@@ -290,19 +322,21 @@ def analyze_position_importance(
             total += imp.get(name, 0.0)
         type_imp[suffix] = total
 
-    print(f"\n  Importance by feature type:")
+    print("\n  Importance by feature type:")
     for suffix in sorted(type_imp, key=type_imp.get, reverse=True):
         bar = "#" * int(type_imp[suffix] * 100)
         print(f"    {suffix:<16}: {type_imp[suffix]:.3f}  {bar}")
 
 
 def analyze_correlations(
-    x_seq: np.ndarray, y: np.ndarray, n_candles: int,
+    x_seq: np.ndarray,
+    y: np.ndarray,
+    n_candles: int,
 ) -> None:
     """Correlate each candle position's ret with the target."""
     from src.features.mtf_15m import FEATURES_PER_CANDLE
 
-    print(f"\n  Correlation of vela_i_ret with target:")
+    print("\n  Correlation of vela_i_ret with target:")
     for i in range(n_candles):
         col_idx = i * FEATURES_PER_CANDLE  # ret is the first feature
         valid = ~np.isnan(x_seq[:, col_idx])
@@ -322,11 +356,9 @@ def main() -> None:
     df_15m = load_15m_klines()
     x_base, y_base, base_names, hourly_ts = load_hourly_data()
 
-    print(f"\nBase dataset: {x_base.shape[0]} samples, "
-          f"{x_base.shape[1]} features")
+    print(f"\nBase dataset: {x_base.shape[0]} samples, {x_base.shape[1]} features")
     n_up = int(y_base.sum())
-    print(f"Target: {n_up} up ({n_up / len(y_base) * 100:.1f}%) / "
-          f"{len(y_base) - n_up} down")
+    print(f"Target: {n_up} up ({n_up / len(y_base) * 100:.1f}%) / {len(y_base) - n_up} down")
 
     # Build sequence features for each window
     all_results: dict[str, dict] = {}
@@ -335,20 +367,23 @@ def main() -> None:
 
     for n_candles in CANDLE_WINDOWS:
         print(f"\n{'=' * 70}")
-        print(f"WINDOW N={n_candles} ({n_candles * 15}min = "
-              f"{n_candles * 15 / 60:.0f}h lookback, "
-              f"{n_candles * 7} features)")
+        print(
+            f"WINDOW N={n_candles} ({n_candles * 15}min = "
+            f"{n_candles * 15 / 60:.0f}h lookback, "
+            f"{n_candles * 7} features)"
+        )
         print("=" * 70)
 
         x_seq, seq_names = build_sequence_features(
-            df_15m, hourly_ts, n_candles=n_candles,
+            df_15m,
+            hourly_ts,
+            n_candles=n_candles,
         )
 
         # Align: keep only rows where both base and seq are valid
         valid_mask = ~np.isnan(x_seq).any(axis=1)
         n_valid = valid_mask.sum()
-        print(f"Valid samples with {n_candles} candles: "
-              f"{n_valid}/{len(x_seq)}")
+        print(f"Valid samples with {n_candles} candles: {n_valid}/{len(x_seq)}")
 
         if n_valid < 1000:
             print(f"  SKIP: insufficient valid samples ({n_valid})")
@@ -359,8 +394,7 @@ def main() -> None:
         y_valid = y_base[valid_mask]
 
         # Config A: sequence only
-        print(f"\n  CONFIG A: Sequence 15m only "
-              f"({n_candles * 7} features)")
+        print(f"\n  CONFIG A: Sequence 15m only ({n_candles * 7} features)")
         for m in MODELS:
             r = walk_forward(x_seq_valid, y_valid, m)
             key = f"N={n_candles}_A_{m}"
@@ -373,8 +407,7 @@ def main() -> None:
         # Config B: base + sequence
         x_combined = np.hstack([x_base_valid, x_seq_valid])
         combined_names = base_names + seq_names
-        print(f"\n  CONFIG B: Base 18 + Sequence 15m "
-              f"({len(combined_names)} features)")
+        print(f"\n  CONFIG B: Base 18 + Sequence 15m ({len(combined_names)} features)")
         for m in MODELS:
             r = walk_forward(x_combined, y_valid, m)
             key = f"N={n_candles}_B_{m}"
@@ -387,19 +420,23 @@ def main() -> None:
     # === Analysis for best window ===
     if best_window:
         print(f"\n\n{'#' * 70}")
-        print(f"# ANALYSIS: Best window N={best_window} "
-              f"(AUC={best_auc:.3f})")
+        print(f"# ANALYSIS: Best window N={best_window} (AUC={best_auc:.3f})")
         print("#" * 70)
 
         x_seq_best, seq_names_best = build_sequence_features(
-            df_15m, hourly_ts, n_candles=best_window,
+            df_15m,
+            hourly_ts,
+            n_candles=best_window,
         )
         valid = ~np.isnan(x_seq_best).any(axis=1)
         x_seq_v = x_seq_best[valid]
         y_v = y_base[valid]
 
         analyze_position_importance(
-            x_seq_v, y_v, best_window, seq_names_best,
+            x_seq_v,
+            y_v,
+            best_window,
+            seq_names_best,
         )
         analyze_correlations(x_seq_v, y_v, best_window)
 
@@ -407,9 +444,8 @@ def main() -> None:
     print(f"\n\n{'=' * 70}")
     print("SUMMARY — H-015 Multi-Timeframe 15m → 1h")
     print("=" * 70)
-    print(f"\nBaseline (EXP-008): acc=0.507, auc=0.513")
-    print(f"\n{'Config':<30} {'Model':<10} {'Acc':>7} "
-          f"{'AUC':>7} {'Brier':>7} {'Folds':>5}")
+    print("\nBaseline (EXP-008): acc=0.507, auc=0.513")
+    print(f"\n{'Config':<30} {'Model':<10} {'Acc':>7} {'AUC':>7} {'Brier':>7} {'Folds':>5}")
     print("-" * 70)
 
     for key in sorted(all_results.keys()):
@@ -417,9 +453,11 @@ def main() -> None:
         if not r["agg"]:
             continue
         a = r["agg"]
-        print(f"{key:<30} {'':>10} {a['acc']:>7.3f} "
-              f"{a['auc']:>7.3f} {a['brier']:>7.4f} "
-              f"{r['n_folds']:>5}")
+        print(
+            f"{key:<30} {'':>10} {a['acc']:>7.3f} "
+            f"{a['auc']:>7.3f} {a['brier']:>7.4f} "
+            f"{r['n_folds']:>5}"
+        )
 
     # Best result
     if all_results:
@@ -428,8 +466,7 @@ def main() -> None:
             key=lambda k: (all_results[k]["agg"] or {}).get("auc", 0),
         )
         best_r = all_results[best_key]["agg"]
-        print(f"\nBest: {best_key} → "
-              f"acc={best_r['acc']:.3f}, auc={best_r['auc']:.3f}")
+        print(f"\nBest: {best_key} → acc={best_r['acc']:.3f}, auc={best_r['auc']:.3f}")
 
         if best_r["auc"] > 0.53:
             print("=> SUCCESS: Exceeds 0.53 AUC threshold!")

@@ -4,6 +4,18 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ---
 
+## 2026-02-25
+
+### feat: Smart Money Collector — migration + validation + deploy
+
+- **Alembic migration:** Stamped `smart_money_001` — 3 tables live in DB (polymarket_market_snapshots, polymarket_holder_snapshots, polymarket_trader_stats).
+- **Smart money tick running:** 1-min APScheduler job capturing holder snapshots at scheduled offsets before market close. First production snapshot: 40 holders, 40 trader stats.
+- **Lint/format fixes:** Added ruff per-file-ignores for `scripts/` (ML naming conventions), fixed F821 (`pd` import) in train_h013_hurst.py, fixed unused import in test_smart_money_tick.py, resolved 2 mypy errors in smart money code.
+- **ESLint v9 migration:** Created `eslint.config.mjs` for Next.js 16 web app (was missing, blocking `make validate`).
+- **All 37 smart money tests pass.** 258/262 total tests pass (3 failures are preexisting: file size violations, stale feature count assertions).
+
+---
+
 ## 2026-02-22
 
 ### research: H-023 — Binance Top Trader Long/Short Ratio (EXP-015)

@@ -34,7 +34,7 @@ REQUEST_DELAY_S = 0.1
 
 def _parse_json_field(value: Any) -> list[Any]:
     if isinstance(value, str):
-        return json.loads(value)
+        return list(json.loads(value))
     if isinstance(value, list):
         return value
     return []
@@ -83,17 +83,18 @@ class SmartMoneyCollector:
                 outcomes = _parse_json_field(market.get("outcomes", "[]"))
                 prices = _parse_json_field(market.get("outcomePrices", "[]"))
                 price_map = {
-                    name.lower(): float(p)
-                    for name, p in zip(outcomes, prices, strict=False)
+                    name.lower(): float(p) for name, p in zip(outcomes, prices, strict=False)
                 }
-                results.append({
-                    "conditionId": market["conditionId"],
-                    "title": event.get("title", market.get("question", "")),
-                    "endDate": market.get("endDate", ""),
-                    "volume": float(market.get("volume", 0) or 0),
-                    "up_price": price_map.get("up", price_map.get("yes", 0.0)),
-                    "down_price": price_map.get("down", price_map.get("no", 0.0)),
-                })
+                results.append(
+                    {
+                        "conditionId": market["conditionId"],
+                        "title": event.get("title", market.get("question", "")),
+                        "endDate": market.get("endDate", ""),
+                        "volume": float(market.get("volume", 0) or 0),
+                        "up_price": price_map.get("up", price_map.get("yes", 0.0)),
+                        "down_price": price_map.get("down", price_map.get("no", 0.0)),
+                    }
+                )
             except (KeyError, ValueError) as exc:
                 logger.warning("Skipping malformed event: %s", exc)
 
@@ -123,13 +124,15 @@ class SmartMoneyCollector:
             holders = token_entry.get("holders", [])
             for h in holders:
                 try:
-                    results.append(HolderSnapshotData(
-                        wallet=h["proxyWallet"],
-                        outcome_index=int(h.get("outcomeIndex", 0)),
-                        amount=float(h.get("amount", 0)),
-                        name=h.get("name", ""),
-                        pseudonym=h.get("pseudonym", ""),
-                    ))
+                    results.append(
+                        HolderSnapshotData(
+                            wallet=h["proxyWallet"],
+                            outcome_index=int(h.get("outcomeIndex", 0)),
+                            amount=float(h.get("amount", 0)),
+                            name=h.get("name", ""),
+                            pseudonym=h.get("pseudonym", ""),
+                        )
+                    )
                 except (KeyError, ValueError) as exc:
                     logger.warning("Skipping malformed holder: %s", exc)
 
@@ -146,9 +149,7 @@ class SmartMoneyCollector:
         params = {"user": wallet}
 
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            resp = await client.get(
-                f"{DATA_API_BASE}/v1/leaderboard", params=params
-            )
+            resp = await client.get(f"{DATA_API_BASE}/v1/leaderboard", params=params)
             resp.raise_for_status()
 
         data: list[dict[str, Any]] = resp.json()
@@ -164,9 +165,7 @@ class SmartMoneyCollector:
             verified_badge=bool(entry.get("verifiedBadge", False)),
         )
 
-    async def fetch_multiple_trader_stats(
-        self, wallets: list[str]
-    ) -> list[TraderStatsData]:
+    async def fetch_multiple_trader_stats(self, wallets: list[str]) -> list[TraderStatsData]:
         """Fetch stats for multiple wallets with rate-limit delay."""
         results: list[TraderStatsData] = []
         for wallet in wallets:
@@ -204,10 +203,7 @@ class SmartMoneyCollector:
         if not prices:
             return None
 
-        price_map = {
-            name.lower(): float(p)
-            for name, p in zip(outcomes, prices, strict=False)
-        }
+        price_map = {name.lower(): float(p) for name, p in zip(outcomes, prices, strict=False)}
         up_price = price_map.get("up", price_map.get("yes", 0.0))
 
         if up_price >= 0.99:

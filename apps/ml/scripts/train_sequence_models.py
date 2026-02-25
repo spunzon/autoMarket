@@ -14,20 +14,18 @@ Usage (inside ml-api container):
 from __future__ import annotations
 
 import argparse
-import sys
 from pathlib import Path
 
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
-from sklearn.metrics import roc_auc_score
 
 from src.evaluation.metrics import compute_all_metrics
-
 
 # ---------------------------------------------------------------------------
 # Walk-forward validation (standalone, model-agnostic)
 # ---------------------------------------------------------------------------
+
 
 def walk_forward_evaluate(
     X: np.ndarray,
@@ -78,14 +76,16 @@ def walk_forward_evaluate(
         y_proba = _train_predict(model_name, X_train, y_train, X_test)
 
         metrics = compute_all_metrics(y_test, y_proba)
-        folds.append({
-            "fold": fold_idx,
-            "train_size": len(y_train),
-            "test_size": len(y_test),
-            "accuracy": metrics.accuracy,
-            "roc_auc": metrics.roc_auc,
-            "brier": metrics.brier_score,
-        })
+        folds.append(
+            {
+                "fold": fold_idx,
+                "train_size": len(y_train),
+                "test_size": len(y_test),
+                "accuracy": metrics.accuracy,
+                "roc_auc": metrics.roc_auc,
+                "brier": metrics.brier_score,
+            }
+        )
         all_y_true.append(y_test)
         all_y_proba.append(y_proba)
 
@@ -112,7 +112,9 @@ def walk_forward_evaluate(
     }
 
 
-def _train_predict(model_name: str, X_train: np.ndarray, y_train: np.ndarray, X_test: np.ndarray) -> np.ndarray:
+def _train_predict(
+    model_name: str, X_train: np.ndarray, y_train: np.ndarray, X_test: np.ndarray
+) -> np.ndarray:
     """Train model and return P(up) predictions on test set."""
     if model_name == "logreg":
         scaler = StandardScaler()
@@ -146,6 +148,7 @@ def _train_predict(model_name: str, X_train: np.ndarray, y_train: np.ndarray, X_
 # Feature importance for LightGBM
 # ---------------------------------------------------------------------------
 
+
 def get_lgbm_feature_importance(X: np.ndarray, y: np.ndarray, window: int) -> dict[str, float]:
     """Train LightGBM on full data and return feature importance."""
     import lightgbm as lgb
@@ -168,6 +171,7 @@ def get_lgbm_feature_importance(X: np.ndarray, y: np.ndarray, window: int) -> di
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+
 
 def main():
     parser = argparse.ArgumentParser(description="Train sequence models for H-011")
@@ -202,7 +206,9 @@ def main():
         tw = min(720, n // 3)
         tsw = min(168, max(48, n // 8))
         mts = min(336, tw)
-        print(f"Walk-forward params: train_window={tw}, test_window={tsw}, step={tsw}, min_train={mts}")
+        print(
+            f"Walk-forward params: train_window={tw}, test_window={tsw}, step={tsw}, min_train={mts}"
+        )
 
         all_results[window] = {}
 
@@ -222,8 +228,10 @@ def main():
                 )
 
             agg = result["aggregate"]
-            print(f"  AGGREGATE: acc={agg['accuracy']:.3f}, auc={agg['roc_auc']:.3f}, "
-                  f"brier={agg['brier']:.4f}, logloss={agg['log_loss']:.4f}")
+            print(
+                f"  AGGREGATE: acc={agg['accuracy']:.3f}, auc={agg['roc_auc']:.3f}, "
+                f"brier={agg['brier']:.4f}, logloss={agg['log_loss']:.4f}"
+            )
 
             all_results[window][model_name] = agg
 

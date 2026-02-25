@@ -31,13 +31,13 @@ SNAPSHOT_OFFSETS_SECONDS: list[int] = [
     18000,  # 5h
     14400,  # 4h
     10800,  # 3h
-    7200,   # 2h
-    6300,   # 1h45m
-    5400,   # 1h30m
-    4500,   # 1h15m
-    4200,   # 1h10m
-    3900,   # 1h5m
-    60,     # 1m
+    7200,  # 2h
+    6300,  # 1h45m
+    5400,  # 1h30m
+    4500,  # 1h15m
+    4200,  # 1h10m
+    3900,  # 1h5m
+    60,  # 1m
 ]
 
 SNAPSHOT_TOLERANCE_SECONDS = 30
@@ -104,9 +104,7 @@ async def _process_market(
     session = SessionLocal()
     try:
         if snapshot_exists(session, condition_id, snapshot_time):
-            logger.debug(
-                "Snapshot already exists: %s @ T-%.2fh", condition_id, hours_before
-            )
+            logger.debug("Snapshot already exists: %s @ T-%.2fh", condition_id, hours_before)
             return
     finally:
         session.close()

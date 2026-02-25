@@ -61,12 +61,8 @@ def get_data_health(db: Session = Depends(get_db)) -> DataHealthResponse:
             SourceHealthResponse(
                 source=row.source,
                 status=row.status,
-                last_success_at=(
-                    row.last_success_at.isoformat() if row.last_success_at else None
-                ),
-                last_check_at=(
-                    row.last_check_at.isoformat() if row.last_check_at else None
-                ),
+                last_success_at=(row.last_success_at.isoformat() if row.last_success_at else None),
+                last_check_at=(row.last_check_at.isoformat() if row.last_check_at else None),
                 total_records=row.total_records or 0,
                 gap_count=row.gap_count or 0,
                 details=row.details or {},

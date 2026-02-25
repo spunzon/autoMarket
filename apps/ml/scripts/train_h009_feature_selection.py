@@ -22,10 +22,18 @@ from src.evaluation.metrics import compute_all_metrics
 
 # Top 10 from EXP-001 + distance_to_high_24h + regime_transition_prob (EXP-002)
 SELECTED_FEATURES = [
-    "buy_sell_divergence", "trades_per_minute", "volume_ratio_4h",
-    "distance_to_low_24h", "volatility_1h", "return_1h", "return_12h",
-    "volume_ratio_1h", "return_4h", "buy_sell_ratio",
-    "distance_to_high_24h", "regime_transition_prob",
+    "buy_sell_divergence",
+    "trades_per_minute",
+    "volume_ratio_4h",
+    "distance_to_low_24h",
+    "volatility_1h",
+    "return_1h",
+    "return_12h",
+    "volume_ratio_1h",
+    "return_4h",
+    "buy_sell_ratio",
+    "distance_to_high_24h",
+    "regime_transition_prob",
 ]
 N_LAGS = 6  # lagged hourly returns from EXP-004
 
@@ -35,10 +43,7 @@ def load_data() -> tuple[np.ndarray, np.ndarray, list[str]]:
     session = SessionLocal()
     try:
         rows = session.execute(
-            text(
-                "SELECT timestamp, feature_data, target "
-                "FROM features ORDER BY timestamp ASC"
-            )
+            text("SELECT timestamp, feature_data, target FROM features ORDER BY timestamp ASC")
         ).fetchall()
     finally:
         session.close()
@@ -130,9 +135,15 @@ def _train_predict(
         import lightgbm as lgb
 
         model = lgb.LGBMClassifier(
-            n_estimators=200, learning_rate=0.05, num_leaves=31,
-            max_depth=6, min_child_samples=20, subsample=0.8,
-            colsample_bytree=0.8, random_state=42, verbose=-1,
+            n_estimators=200,
+            learning_rate=0.05,
+            num_leaves=31,
+            max_depth=6,
+            min_child_samples=20,
+            subsample=0.8,
+            colsample_bytree=0.8,
+            random_state=42,
+            verbose=-1,
         )
         model.fit(x_train, y_train)
         return model.predict_proba(x_test)[:, 1]
@@ -141,9 +152,13 @@ def _train_predict(
 
 
 def walk_forward(
-    x_mat: np.ndarray, y_arr: np.ndarray, model_name: str,
-    train_window: int = 720, test_window: int = 168,
-    step: int = 168, min_train: int = 336,
+    x_mat: np.ndarray,
+    y_arr: np.ndarray,
+    model_name: str,
+    train_window: int = 720,
+    test_window: int = 168,
+    step: int = 168,
+    min_train: int = 336,
 ) -> dict:
     """Walk-forward validation. Returns dict with folds + aggregate."""
     n = len(y_arr)
@@ -156,8 +171,8 @@ def walk_forward(
         tr_start = max(0, test_start - train_window)
         x_tr = x_mat[tr_start:test_start]
         y_tr = y_arr[tr_start:test_start]
-        x_te = x_mat[test_start:test_start + test_window]
-        y_te = y_arr[test_start:test_start + test_window]
+        x_te = x_mat[test_start : test_start + test_window]
+        y_te = y_arr[test_start : test_start + test_window]
 
         if len(np.unique(y_tr)) < 2:
             test_start += step
@@ -165,10 +180,16 @@ def walk_forward(
 
         y_proba = _train_predict(model_name, x_tr, y_tr, x_te)
         m = compute_all_metrics(y_te, y_proba)
-        folds.append({
-            "fold": fold_idx, "train": len(y_tr), "test": len(y_te),
-            "acc": m.accuracy, "auc": m.roc_auc, "brier": m.brier_score,
-        })
+        folds.append(
+            {
+                "fold": fold_idx,
+                "train": len(y_tr),
+                "test": len(y_te),
+                "acc": m.accuracy,
+                "auc": m.roc_auc,
+                "brier": m.brier_score,
+            }
+        )
         all_true.append(y_te)
         all_proba.append(y_proba)
         fold_idx += 1
@@ -179,21 +200,32 @@ def walk_forward(
 
     agg_m = compute_all_metrics(np.concatenate(all_true), np.concatenate(all_proba))
     return {
-        "folds": folds, "n_folds": len(folds),
-        "agg": {"acc": agg_m.accuracy, "auc": agg_m.roc_auc,
-                "brier": agg_m.brier_score, "logloss": agg_m.log_loss},
+        "folds": folds,
+        "n_folds": len(folds),
+        "agg": {
+            "acc": agg_m.accuracy,
+            "auc": agg_m.roc_auc,
+            "brier": agg_m.brier_score,
+            "logloss": agg_m.log_loss,
+        },
     }
 
 
 def get_feature_importance(
-    x_mat: np.ndarray, y_arr: np.ndarray, names: list[str],
+    x_mat: np.ndarray,
+    y_arr: np.ndarray,
+    names: list[str],
 ) -> dict[str, float]:
     """LightGBM feature importance on full data."""
     import lightgbm as lgb
 
     model = lgb.LGBMClassifier(
-        n_estimators=200, learning_rate=0.05, num_leaves=31,
-        min_child_samples=20, random_state=42, verbose=-1,
+        n_estimators=200,
+        learning_rate=0.05,
+        num_leaves=31,
+        min_child_samples=20,
+        random_state=42,
+        verbose=-1,
     )
     model.fit(x_mat, y_arr)
     imps = model.feature_importances_
@@ -208,12 +240,16 @@ def print_results(label: str, result: dict) -> None:
         print("  No folds completed.\n")
         return
     for f in result["folds"]:
-        print(f"  Fold {f['fold']:>2}: train={f['train']}, "
-              f"acc={f['acc']:.3f}, auc={f['auc']:.3f}, brier={f['brier']:.4f}")
+        print(
+            f"  Fold {f['fold']:>2}: train={f['train']}, "
+            f"acc={f['acc']:.3f}, auc={f['auc']:.3f}, brier={f['brier']:.4f}"
+        )
     a = result["agg"]
-    print(f"  AGG: acc={a['acc']:.3f}, auc={a['auc']:.3f}, "
-          f"brier={a['brier']:.4f}, logloss={a['logloss']:.4f} "
-          f"({result['n_folds']} folds)")
+    print(
+        f"  AGG: acc={a['acc']:.3f}, auc={a['auc']:.3f}, "
+        f"brier={a['brier']:.4f}, logloss={a['logloss']:.4f} "
+        f"({result['n_folds']} folds)"
+    )
 
 
 def main() -> None:
@@ -263,17 +299,17 @@ def main() -> None:
     for m in models:
         a = results_a[m].get("agg")
         if a:
-            print(f"  {m:>8}: acc={a['acc']:.3f}, auc={a['auc']:.3f}, "
-                  f"brier={a['brier']:.4f}")
+            print(f"  {m:>8}: acc={a['acc']:.3f}, auc={a['auc']:.3f}, brier={a['brier']:.4f}")
 
-    print(f"\nPart B - {'Model':<10} {'Window':>6} {'Acc':>7} "
-          f"{'AUC':>7} {'Brier':>7}")
+    print(f"\nPart B - {'Model':<10} {'Window':>6} {'Acc':>7} {'AUC':>7} {'Brier':>7}")
     for tw in [240, 720]:
         for m in models:
             a = results_b[tw][m].get("agg")
             if a:
-                print(f"          {m:<10} {tw:>4}h {a['acc']:>7.3f} "
-                      f"{a['auc']:>7.3f} {a['brier']:>7.4f}")
+                print(
+                    f"          {m:<10} {tw:>4}h {a['acc']:>7.3f} "
+                    f"{a['auc']:>7.3f} {a['brier']:>7.4f}"
+                )
 
     all_results = [*results_a.values()]
     for tw_results in results_b.values():

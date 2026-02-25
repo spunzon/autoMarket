@@ -103,10 +103,17 @@ def main() -> None:
                     # Avoid division by zero
                     ls_r = long_r / short_r if short_r > 0 else 1.0
 
-                    cur.execute(INSERT_SQL, (
-                        ts, SYMBOL, "bybit_account",
-                        long_r, short_r, ls_r,
-                    ))
+                    cur.execute(
+                        INSERT_SQL,
+                        (
+                            ts,
+                            SYMBOL,
+                            "bybit_account",
+                            long_r,
+                            short_r,
+                            ls_r,
+                        ),
+                    )
                     inserted += cur.rowcount
 
                 conn.commit()

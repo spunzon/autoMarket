@@ -7,14 +7,13 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.data.schemas import HolderSnapshotData, MarketSnapshotData, TraderStatsData
+from src.data.schemas import HolderSnapshotData, TraderStatsData
 from src.workers.smart_money_tick import (
     SNAPSHOT_OFFSETS_SECONDS,
     SNAPSHOT_TOLERANCE_SECONDS,
     _match_snapshot_offset,
     smart_money_tick,
 )
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -48,12 +47,8 @@ def _make_market(end_date: datetime) -> dict:
 
 def _sample_holders() -> list[HolderSnapshotData]:
     return [
-        HolderSnapshotData(
-            wallet="0xwallet1", outcome_index=0, amount=5000.0, name="alice"
-        ),
-        HolderSnapshotData(
-            wallet="0xwallet2", outcome_index=1, amount=3000.0, name="bob"
-        ),
+        HolderSnapshotData(wallet="0xwallet1", outcome_index=0, amount=5000.0, name="alice"),
+        HolderSnapshotData(wallet="0xwallet2", outcome_index=1, amount=3000.0, name="bob"),
     ]
 
 

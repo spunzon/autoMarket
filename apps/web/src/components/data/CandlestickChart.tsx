@@ -17,11 +17,11 @@ export function CandlestickChart({ candles }: Props) {
     const container = containerRef.current;
 
     // lightweight-charts does not resolve CSS variables — use literal hex values
-    const UP = "#22c55e";   // --chart-1
+    const UP = "#22c55e"; // --chart-1
     const DOWN = "#ef4444"; // --destructive
     const GRID = "#27272a"; // --border
     const TEXT = "#a1a1aa"; // --muted-foreground
-    const BG = "#111113";   // --card
+    const BG = "#111113"; // --card
 
     const chart = createChart(container, {
       layout: {

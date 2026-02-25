@@ -51,16 +51,12 @@ def _parse_trends_df(df, keyword: str) -> list[GoogleTrendsData]:  # type: ignor
     for idx, row in df.iterrows():
         try:
             if hasattr(idx, "tzinfo") and idx.tzinfo is not None:
-                ts = idx.to_pydatetime().replace(
-                    hour=0, minute=0, second=0, microsecond=0
-                )
+                ts = idx.to_pydatetime().replace(hour=0, minute=0, second=0, microsecond=0)
                 ts = ts.astimezone(UTC).replace(tzinfo=UTC)
             else:
                 ts = datetime(idx.year, idx.month, idx.day, tzinfo=UTC)
             interest = int(row.get(keyword, row.iloc[0]))
-            result.append(
-                GoogleTrendsData(timestamp=ts, keyword=keyword, interest=interest)
-            )
+            result.append(GoogleTrendsData(timestamp=ts, keyword=keyword, interest=interest))
         except (ValueError, TypeError, IndexError):
             continue
     return result
@@ -110,9 +106,7 @@ def _fetch_interest_range_sync(
 
 
 @retry(stop=stop_after_attempt(3), wait=wait_fixed(30), retry=_is_rate_limited, reraise=True)
-def _fetch_chunk_sync(
-    keyword: str, start: datetime, end: datetime
-) -> list[GoogleTrendsData]:
+def _fetch_chunk_sync(keyword: str, start: datetime, end: datetime) -> list[GoogleTrendsData]:
     """Fetch a single chunk of Google Trends data with tenacity retry."""
     from pytrends.request import TrendReq
 
@@ -142,16 +136,12 @@ class GoogleTrendsCollector:
         """
         loop = asyncio.get_event_loop()
         try:
-            return await loop.run_in_executor(
-                None, _fetch_interest_sync, self.keyword, days
-            )
+            return await loop.run_in_executor(None, _fetch_interest_sync, self.keyword, days)
         except Exception:
             logger.warning("Google Trends fetch failed", exc_info=True)
             return []
 
-    async def fetch_interest_range(
-        self, start: datetime, end: datetime
-    ) -> list[GoogleTrendsData]:
+    async def fetch_interest_range(self, start: datetime, end: datetime) -> list[GoogleTrendsData]:
         """Fetch Google Trends data for a date range (for backfill)."""
         loop = asyncio.get_event_loop()
         return await loop.run_in_executor(

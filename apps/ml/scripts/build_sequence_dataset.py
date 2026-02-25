@@ -17,8 +17,8 @@ from pathlib import Path
 
 import numpy as np
 
-from src.data.db.session import SessionLocal
 from src.data.db.queries import get_klines
+from src.data.db.session import SessionLocal
 
 
 def build_sequence_dataset(
@@ -89,7 +89,9 @@ def main():
     if args.output is None:
         args.output = f"data/sequence_dataset_w{args.window}.npz"
 
-    print(f"Building sequence dataset: window={args.window}, symbol={args.symbol}, interval={args.interval}")
+    print(
+        f"Building sequence dataset: window={args.window}, symbol={args.symbol}, interval={args.interval}"
+    )
     print()
 
     X, y, timestamps = build_sequence_dataset(

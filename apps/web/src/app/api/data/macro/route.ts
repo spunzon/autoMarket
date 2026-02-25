@@ -7,9 +7,7 @@ export async function GET(request: NextRequest) {
   const since = parseRange(range);
 
   try {
-    const rows = await prisma.$queryRaw<
-      { timestamp: Date; symbol: string; close: number }[]
-    >`
+    const rows = await prisma.$queryRaw<{ timestamp: Date; symbol: string; close: number }[]>`
       SELECT timestamp, symbol, close::float8 AS close
       FROM raw_klines
       WHERE symbol IN ('ES=F', 'GC=F', 'DX-Y.NYB', 'BTCUSDT')
@@ -41,7 +39,7 @@ export async function GET(request: NextRequest) {
       const firstClose = points[0].close;
       return points.map((p) => ({
         timestamp: p.timestamp,
-        pct: firstClose !== 0 ? ((p.close / firstClose - 1) * 100) : 0,
+        pct: firstClose !== 0 ? (p.close / firstClose - 1) * 100 : 0,
       }));
     }
 
