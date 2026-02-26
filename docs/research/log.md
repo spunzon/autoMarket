@@ -813,3 +813,70 @@ Registro cronológico de experimentos. Cada entrada tiene ID único, hipótesis 
 - **Backfill Bybit:** `scripts/backfill_bybit_long_short.py` — 30,000 horas desde 2022-09-21 (cursor pagination)
 - **Colector horario:** `scripts/collect_long_short.py` — Binance (3 endpoints) + Bybit, cron cada hora en :05
 - **Cron instalado:** `5 * * * * docker compose exec -T ml-api python /app/scripts/collect_long_short.py`
+
+---
+
+## EXP-017 — H-025: Smart Money 5m — Predicción de Mercado BTC (early validation)
+
+**Fecha:** 2026-02-26
+**Hipótesis:** El posicionamiento de holders en mercados Polymarket de 5 minutos de BTC, ponderado por su PnL histórico, predice el outcome del mercado.
+**Script:** `scripts/train_h025_smart_money_5m.py --early`
+**Walk-forward (early):** 150 train / 50 test / step 50 (2 folds, 262 muestras, 0.9 días)
+
+### Bug encontrado durante validación
+
+`fetch_market_outcome` usaba la Gamma API (`/markets?condition_id=`), que devolvía mercados incorrectos para los condition_ids de la serie 5m — **todos los 262 outcomes estaban como 0 (Down)**. Corregido usando la CLOB API (`/markets/{condition_id}`) que devuelve datos correctos con flags `winner` por token. Tras re-resolución: 124 Up / 138 Down (47/53%).
+
+### Features (21)
+
+- **Holder (8):** holder_count, up_concentration, whale_lean, pnl_weighted_lean, verified_lean, avg_pnl_up/down, pnl_divergence
+- **Market (3):** up_price, spread, volume
+- **Evolution (3):** price_momentum, conviction_change, holder_velocity
+- **BTC context (5):** btc_return_5m/15m/1h, volatility_5m, volume_ratio
+- **Temporal (2):** hour_sin, hour_cos
+
+### Resultados (early — NO concluyentes, solo 2 folds)
+
+| Config | Modelo | Acc | AUC | Brier | Folds |
+|--------|--------|-----|-----|-------|-------|
+| A: smart money (12f) | LogReg | 0.610 | 0.661 | 0.247 | 2 |
+| A: smart money (12f) | LightGBM | 0.610 | 0.636 | 0.263 | 2 |
+| B: +BTC context (17f) | LogReg | 0.640 | 0.748 | 0.232 | 2 |
+| **B: +BTC context (17f)** | **LightGBM** | **0.700** | **0.789** | **0.209** | **2** |
+| C: full (22f) | LogReg | 0.680 | 0.738 | 0.225 | 2 |
+| C: full (22f) | LightGBM | 0.710 | 0.783 | 0.211 | 2 |
+
+### Correlaciones notables con target
+
+| Feature | Corr | Nota |
+|---------|------|------|
+| sm5_up_price | +0.342 | Precio Up del mercado (info de consenso) |
+| sm5_price_momentum | +0.342 | Cambio de precio entre snapshots |
+| sm5_btc_return_15m | +0.336 | Retorno BTC 15m previos |
+| sm5_btc_return_1h | +0.181 | Retorno BTC 1h |
+| sm5_pnl_divergence | -0.122 | Diferencia PnL Up vs Down holders |
+| sm5_avg_pnl_down | +0.165 | PnL promedio holders Down |
+
+### Feature importance (Config B, LightGBM)
+
+Top 5: btc_return_5m (14.1%), btc_return_15m (12.6%), up_price (9.2%), btc_return_1h (8.4%), btc_volume_ratio (8.3%)
+
+### Conclusiones preliminares
+
+**Resultados prometedores pero NO concluyentes** — solo 2 folds con 50 muestras de test cada uno. AUC 0.789 está muy por encima del umbral (0.55), pero puede ser sobreajuste o ruido con tan pocos datos.
+
+**Observaciones:**
+1. Las features de BTC context dominan la importancia — Config B >> Config A. Esto sugiere que el retorno reciente de BTC es altamente predictivo del outcome (lo cual es lógico: si BTC sube en los últimos 15m, es probable que el mercado de 5m resuelva como "Up").
+2. `sm5_up_price` tiene correlación 0.34 con target — el precio del mercado ya contiene información predictiva (es la probabilidad implícita del mercado).
+3. Las features de smart money puro (Config A) muestran AUC 0.66 — señal por encima del azar pero modesta comparada con BTC context.
+4. `sm5_pnl_divergence` y `sm5_avg_pnl_down` muestran correlación interesante — los traders con más PnL que apuestan Down tienden a estar en lo correcto.
+
+**Riesgo de data leakage:** `sm5_up_price` y `sm5_btc_return_*` pueden contener información quasi-simultánea con el outcome. Revisar si la ventana temporal es correcta al tener más datos.
+
+### Siguiente paso
+
+**Re-ejecutar con >= 7 días de datos (~2026-03-04)** usando parámetros completos (864/288/288, >= 4 folds):
+```bash
+docker compose exec ml-api python scripts/train_h025_smart_money_5m.py
+```
+Si AUC se mantiene > 0.55 con 4+ folds → H-025 confirmada. Si cae < 0.52 → ruido estadístico (como EXP-015/016).
