@@ -6,6 +6,18 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-02-26
 
+### feat: Paper Trading Pipeline (Sprint 4 — Decision Layer)
+
+- **Paper trade model** (`PaperTrade` in `models.py`): DB table with UniqueConstraint per market+model, JSONB features snapshot, outcome/pnl/settled_at for settlement tracking.
+- **Alembic migration** `paper_trading_001`: Creates `paper_trades` table with indexes.
+- **Paper trade queries** (`paper_trade_queries.py`): Insert, dedup, settle, daily P&L, trading summary.
+- **Decision layer**: `risk.py` (RiskParams dataclass), `paper_trading.py` (decide_trade, compute_pnl, compute_summary), `inference.py` (real-time 21-feature computation for single market).
+- **Worker tick** (`paper_trading_tick.py`): Every 1 min — loads active model, predicts on markets closing in 30-90s, places paper trades if edge > threshold, settles resolved trades.
+- **API endpoints** (`/api/v1/paper-trades`, `/paper-trading/summary`, `/paper-trades/latest`): Read-only endpoints for dashboard consumption.
+- **Training script** (`train_and_activate_5m.py`): Loads resolved markets, trains LightGBM as `sm5_lightgbm`, saves + activates in registry.
+- **GradientBoostPredictor**: Added `model_name_override` param for coexistence of hourly (`lightgbm`) and 5m (`sm5_lightgbm`) models.
+- **23 unit tests** in `test_paper_trading.py` — edge decisions, settlement P&L, risk management, summary stats, model name override. 307 total tests pass, 0 regressions.
+
 ### research: H-025 — Smart Money 5m Prediction Pipeline (EXP-017)
 
 - **New hypothesis H-025:** Polymarket holder positioning in 5-minute BTC markets, weighted by trader PnL, predicts market outcome.

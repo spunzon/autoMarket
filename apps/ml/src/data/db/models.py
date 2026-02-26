@@ -187,6 +187,33 @@ class PolymarketTraderStats(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
 
+class PaperTrade(Base):
+    __tablename__ = "paper_trades"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    condition_id = Column(String, nullable=False, index=True)
+    market_end_date = Column(DateTime(timezone=True), nullable=False)
+    series_id = Column(String, nullable=False, default="10684")
+    model_name = Column(String, nullable=False)
+    model_version = Column(Integer, nullable=False)
+    model_prob = Column(Float, nullable=False)
+    market_prob = Column(Float, nullable=False)
+    edge = Column(Float, nullable=False)
+    direction = Column(String, nullable=False)  # "up" or "down"
+    entry_price = Column(Float, nullable=False)
+    bet_size = Column(Float, nullable=False)
+    kelly_fraction = Column(Float, nullable=False)
+    outcome = Column(Integer, nullable=True)  # NULL=open, 1=Up, 0=Down
+    pnl = Column(Float, nullable=True)
+    settled_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    features_snapshot = Column(JSONB, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("condition_id", "model_name", name="uq_paper_trade_market_model"),
+    )
+
+
 class DataHealth(Base):
     __tablename__ = "data_health"
 

@@ -29,6 +29,7 @@ class GradientBoostPredictor(BasePredictor):
         subsample: float = 0.8,
         colsample_bytree: float = 0.8,
         random_state: int = 42,
+        model_name_override: str | None = None,
     ) -> None:
         self._params: dict[str, Any] = {
             "n_estimators": n_estimators,
@@ -42,10 +43,11 @@ class GradientBoostPredictor(BasePredictor):
         }
         self._model: Any = None
         self._feature_names: list[str] = []
+        self._model_name_override = model_name_override
 
     @property
     def model_name(self) -> str:
-        return "lightgbm"
+        return self._model_name_override or "lightgbm"
 
     @property
     def feature_names(self) -> list[str]:
@@ -81,6 +83,7 @@ class GradientBoostPredictor(BasePredictor):
                     "model": self._model,
                     "feature_names": self._feature_names,
                     "params": self._params,
+                    "model_name_override": self._model_name_override,
                 },
                 f,
             )
@@ -89,7 +92,7 @@ class GradientBoostPredictor(BasePredictor):
     def load(cls, path: Path) -> GradientBoostPredictor:
         with open(path, "rb") as f:
             state = pickle.load(f)
-        pred = cls()
+        pred = cls(model_name_override=state.get("model_name_override"))
         pred._model = state["model"]
         pred._feature_names = state["feature_names"]
         pred._params = state.get("params", pred._params)

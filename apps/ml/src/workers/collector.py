@@ -28,6 +28,7 @@ from src.data.db.queries import (
     upsert_polymarket,
 )
 from src.data.db.session import SessionLocal
+from src.workers.paper_trading_tick import paper_trading_tick
 from src.workers.smart_money_5m_tick import smart_money_5m_tick
 from src.workers.smart_money_tick import smart_money_tick
 
@@ -262,6 +263,13 @@ def run_worker() -> None:
             minutes=1,
             id="smart_money_5m_tick",
             next_run_time=datetime.now(UTC),
+        )
+        scheduler.add_job(
+            paper_trading_tick,
+            trigger="interval",
+            minutes=1,
+            id="paper_trading_tick",
+            next_run_time=datetime.now(UTC) + timedelta(seconds=30),
         )
 
         stop_event = asyncio.Event()

@@ -105,3 +105,4 @@ Build a decision engine that compares model predictions against Polymarket price
 | Date | Agent | Update |
 |------|-------|--------|
 | 2026-02-20 | claude | Plan created (draft). Prerequisite: model accuracy >52%. Current: 43.5% (EXP-002). H-001 regime features show promise, H-002 funding refuted. Need more data before Sprint 4 execution has value. |
+| 2026-02-26 | claude | Implemented paper trading pipeline for 5m smart money model. DB model + migration, queries, risk params, decision logic (decide_trade, compute_pnl), inference (single-market 21-feature computation), worker tick (predict + trade + settle every 1m), API endpoints (3 routes), training script, GradientBoostPredictor model_name_override. 23 new tests, 307 total pass. Focused on 5m markets (sm5_lightgbm) rather than hourly — adapting plan to available data pipeline. |
