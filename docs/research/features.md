@@ -110,6 +110,32 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | ls_top_extreme_short | Smart money/L-S | 015 | 0.1% (Config A) | ❌ | H-023. Binaria P25. Casi sin uso. |
 | ls_top_ratio_change_3h | Smart money/L-S | 015 | **27.0%** (Config A, #1) | 🧪 | H-023. Cambio 3h en top_position ratio. Feature más importante — ¿acumulando o distribuyendo? |
 
+## Smart Money 5m Features (H-025 / EXP-017)
+
+| Feature | Categoría | EXP | Importancia | Veredicto | Notas |
+|---------|-----------|-----|-------------|-----------|-------|
+| sm5_holder_count | SM 5m / Holder | 017 | — | 🧪 | Número de holders en último snapshot |
+| sm5_up_concentration | SM 5m / Holder | 017 | — | 🧪 | Fracción de holders apostando Up |
+| sm5_whale_lean | SM 5m / Holder | 017 | — | 🧪 | Lean de top-3 holders por amount |
+| sm5_pnl_weighted_lean | SM 5m / Holder | 017 | — | 🧪 | **Feature estrella**: lean ponderado por PnL de traders |
+| sm5_verified_lean | SM 5m / Holder | 017 | — | 🧪 | Lean solo de traders verificados |
+| sm5_avg_pnl_up | SM 5m / Holder | 017 | — | 🧪 | PnL promedio de holders apostando Up |
+| sm5_avg_pnl_down | SM 5m / Holder | 017 | — | 🧪 | PnL promedio de holders apostando Down |
+| sm5_pnl_divergence | SM 5m / Holder | 017 | — | 🧪 | avg_pnl_up - avg_pnl_down |
+| sm5_up_price | SM 5m / Market | 017 | — | 🧪 | Precio Up del mercado |
+| sm5_spread | SM 5m / Market | 017 | — | 🧪 | up_price - (1 - down_price) |
+| sm5_volume | SM 5m / Market | 017 | — | 🧪 | Volumen del mercado |
+| sm5_price_momentum | SM 5m / Evolution | 017 | — | 🧪 | Cambio up_price entre primer y último snapshot |
+| sm5_conviction_change | SM 5m / Evolution | 017 | — | 🧪 | Cambio up_concentration entre snapshots |
+| sm5_holder_velocity | SM 5m / Evolution | 017 | — | 🧪 | Cambio holder_count entre snapshots |
+| sm5_btc_return_5m | SM 5m / BTC Context | 017 | — | 🧪 | Log-return BTC últimos 5m |
+| sm5_btc_return_15m | SM 5m / BTC Context | 017 | — | 🧪 | Log-return BTC últimos 15m |
+| sm5_btc_return_1h | SM 5m / BTC Context | 017 | — | 🧪 | Log-return BTC última hora |
+| sm5_btc_volatility_5m | SM 5m / BTC Context | 017 | — | 🧪 | Std de log-returns en últimas 12 velas 5m |
+| sm5_btc_volume_ratio | SM 5m / BTC Context | 017 | — | 🧪 | Vol última vela / media 12 velas |
+| sm5_hour_sin | SM 5m / Temporal | 017 | — | 🧪 | sin(2π × hour/24) |
+| sm5_hour_cos | SM 5m / Temporal | 017 | — | 🧪 | cos(2π × hour/24) |
+
 ## Features pendientes de evaluar
 
 | Feature candidata | Categoría | Hipótesis | Estado |
@@ -123,3 +149,4 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | MTF 15m candle sequences (N=4,8,16,32) | Secuencia 15m | H-015 | ❌ Probado (EXP-011). AUC 0.510 < baseline 0.513. Sin señal. |
 | 1h→15m MTF (8 micro + 18 hourly = 26f) | MTF 15m target | H-016 | ⏳ Probado (EXP-012). Best AUC 0.524. Marginal — :00 position AUC 0.534. |
 | Binance L/S ratio (7 features) | Smart money | H-023 | 🧪 Probado (EXP-015). **Best AUC 0.557** (7 LS solas). Primer resultado >0.55. Indicativa positiva, requiere más datos. |
+| Smart money 5m positioning (21 features) | SM 5m | H-025 | 🧪 Implementado (EXP-017). Pendiente >= 7 días de datos para walk-forward. |

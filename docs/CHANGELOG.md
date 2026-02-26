@@ -4,6 +4,19 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ---
 
+## 2026-02-26
+
+### research: H-025 — Smart Money 5m Prediction Pipeline (EXP-017)
+
+- **New hypothesis H-025:** Polymarket holder positioning in 5-minute BTC markets, weighted by trader PnL, predicts market outcome.
+- **Feature module** (`src/features/smart_money_5m.py`): 21 features across 5 groups — holder positioning (8), market prices (3), temporal evolution (3), BTC context (5), temporal cyclic (2). Feature estrella: `sm5_pnl_weighted_lean`.
+- **Data loader** (`src/features/smart_money_5m_loader.py`): Batch loading of resolved 5m markets with snapshots, holders, and trader stats. Builds feature matrix with None→0 imputation.
+- **Training script** (`scripts/train_h025_smart_money_5m.py`): Walk-forward validation (864/288/288), 3 configs (A: smart money only, B: +BTC context, C: full), LightGBM + LogReg. Success threshold AUC > 0.55.
+- **23 unit tests** in `test_smart_money_5m_features.py` — all pass. 284 total tests pass, 0 regressions.
+- **Pending execution:** Requires >= 7 days of data (since 2026-02-25). First run ~2026-03-04.
+
+---
+
 ## 2026-02-25
 
 ### feat: Smart Money 5-Minute BTC Collector

@@ -481,3 +481,15 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
 **Features:** 8 derivadas del ratio L/S de Bybit: long_ratio, short_ratio, ls_ratio, cambios 1h/3h/6h, extremos largo/corto.
 **Estado:** ❌ REFUTADA (EXP-016, 2026-02-22) — AUC 0.515 con 49 folds. EXP-015 era ruido estadístico (4 folds insuficientes).
 **Aprendizaje:** El ratio global de cuentas no tiene señal. La señal específica de top traders de Binance requiere validación con 60+ días de datos continuos.
+
+---
+
+## H-025: Smart Money 5m — Predicción de Mercado 5m BTC
+
+**Motivación:** El posicionamiento de holders en mercados Polymarket de 5 minutos de BTC, ponderado por su PnL histórico, podría predecir el outcome del mercado. Los traders más rentables (mayor PnL) tienden a posicionarse correctamente.
+**Dependencia:** Smart money 5m collector (series_id=10684, operativo desde 2026-02-25).
+**Diferencia respecto a pipeline horario:** Cada mercado de 5m resuelto es una muestra. No usa tabla `features` ni `FeaturePipeline`. Pipeline standalone con ~12× más datos de entrenamiento.
+**Features:** ~21 features en 5 grupos: holder positioning (8), market prices (3), temporal evolution (3), BTC context (5), temporal cyclic (2). Feature estrella: `sm5_pnl_weighted_lean` — lean ponderado por PnL de traders.
+**Walk-forward:** 864/288/288 (~3 días train / 1 día test / 1 día step). Con 7 días → 4 folds.
+**Estado:** 🧪 EN PRUEBA (EXP-017, 2026-02-26) — Script y features implementados, pendiente acumulación de datos (>= 7 días desde 2026-02-25).
+**Umbral éxito:** AUC > 0.55. Marginal: 0.52-0.55. Refutada: < 0.52.
