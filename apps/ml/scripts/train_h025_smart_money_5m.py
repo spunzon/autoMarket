@@ -36,6 +36,7 @@ Usage: docker compose exec ml-api python scripts/train_h025_smart_money_5m.py
 
 from __future__ import annotations
 
+import argparse
 import sys
 from datetime import timedelta
 
@@ -221,22 +222,45 @@ def print_feature_statistics(X: np.ndarray, names: list[str]) -> None:
         )
 
 
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="H-025 Smart Money 5m experiment")
+    parser.add_argument(
+        "--early",
+        action="store_true",
+        help="Early validation mode: smaller walk-forward windows (150/50/50)",
+    )
+    return parser.parse_args()
+
+
 def main() -> None:
+    args = _parse_args()
+    early = args.early
+
+    # Walk-forward params
+    if early:
+        wf_train, wf_test, wf_step, wf_min = 150, 50, 50, 150
+        min_samples = 50
+    else:
+        wf_train, wf_test, wf_step, wf_min = 864, 288, 288, 864
+        min_samples = 864 + 288
+
+    mode_label = "EARLY VALIDATION" if early else "FULL EXPERIMENT"
     print("=" * 70)
-    print("H-025 / EXP-017: Smart Money 5m Polymarket BTC Prediction")
+    print(f"H-025 / EXP-017: Smart Money 5m Polymarket BTC [{mode_label}]")
     print("=" * 70)
     print("\nThis experiment tests whether Polymarket holder positioning")
     print("in 5-minute BTC markets predicts the outcome (Up/Down).")
-    print("Walk-forward: 864/288/288 (~3d train / 1d test / 1d step)")
+    print(f"Walk-forward: {wf_train}/{wf_test}/{wf_step}")
+    if early:
+        print("** EARLY MODE: results NOT statistically meaningful — pipeline validation only **")
     print()
 
     # ---- Load data ----
     print("Loading resolved 5m markets...")
     bundles = load_resolved_markets_batch()
-    if len(bundles) < 100:
+    if len(bundles) < 10:
         print(f"\nERROR: Only {len(bundles)} resolved markets found.")
-        print("Need at least ~1,200 (4+ days) for walk-forward.")
-        print("Data collection started 2026-02-25. Try again after ~2026-03-01.")
+        print("Data collection started 2026-02-25. Try again later.")
         sys.exit(1)
 
     print(f"Loaded {len(bundles)} resolved markets")
@@ -258,8 +282,8 @@ def main() -> None:
     X, y, feat_names = build_feature_matrix(bundles, klines)
     print(f"Feature matrix: {X.shape[0]} samples × {X.shape[1]} features")
 
-    if len(y) < 864 + 288:
-        print(f"\nERROR: Only {len(y)} usable samples. Need >= {864 + 288} for 1 fold.")
+    if len(y) < min_samples:
+        print(f"\nERROR: Only {len(y)} usable samples. Need >= {min_samples} for 1 fold.")
         sys.exit(1)
 
     n_up = int(y.sum())
@@ -295,11 +319,11 @@ def main() -> None:
         X_cfg = X[:, cfg_idx]
         print(f"\n\n{'#' * 60}")
         print(f"# CONFIG {cfg_name}: {len(cfg_names)} features")
-        print("# walk-forward: 864 train / 288 test / step 288")
+        print(f"# walk-forward: {wf_train} train / {wf_test} test / step {wf_step}")
         print(f"{'#' * 60}")
 
         for m in models:
-            r = walk_forward(X_cfg, y, m)
+            r = walk_forward(X_cfg, y, m, wf_train, wf_test, wf_step, wf_min)
             results[cfg_name][m] = r
             print_results(f"{m.upper()} - {cfg_name}", r)
 
@@ -381,7 +405,8 @@ def main() -> None:
         print("   Holder positioning does not predict BTC 5m direction")
 
     print(f"\n** Dataset: {len(y)} samples, {days:.1f} days **")
-    print(f"** Walk-forward: {results[best_cfg][best_model]['n_folds']} folds **")
+    if best_cfg and best_model:
+        print(f"** Walk-forward: {results[best_cfg][best_model]['n_folds']} folds **")
     print("** Re-evaluate with 14+ days for robust validation. **")
     print("\nDone.")
 

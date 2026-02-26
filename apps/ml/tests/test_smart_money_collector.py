@@ -84,13 +84,35 @@ SAMPLE_LEADERBOARD = [
     }
 ]
 
-SAMPLE_RESOLVED_MARKET = [
-    {
-        "conditionId": "0xabc123",
-        "outcomes": '["Up", "Down"]',
-        "outcomePrices": "[1.0, 0.0]",
-    }
-]
+SAMPLE_RESOLVED_MARKET_UP = {
+    "condition_id": "0xabc123",
+    "question": "Bitcoin Up or Down - Test",
+    "closed": True,
+    "tokens": [
+        {"outcome": "Up", "winner": True},
+        {"outcome": "Down", "winner": False},
+    ],
+}
+
+SAMPLE_RESOLVED_MARKET_DOWN = {
+    "condition_id": "0xabc123",
+    "question": "Bitcoin Up or Down - Test",
+    "closed": True,
+    "tokens": [
+        {"outcome": "Up", "winner": False},
+        {"outcome": "Down", "winner": True},
+    ],
+}
+
+SAMPLE_UNRESOLVED_MARKET = {
+    "condition_id": "0xabc123",
+    "question": "Bitcoin Up or Down - Test",
+    "closed": False,
+    "tokens": [
+        {"outcome": "Up", "winner": False},
+        {"outcome": "Down", "winner": False},
+    ],
+}
 
 
 # ---------------------------------------------------------------------------
@@ -234,7 +256,7 @@ class TestFetchMarketOutcome:
     @pytest.mark.asyncio
     async def test_resolved_up(self):
         collector = SmartMoneyCollector()
-        mock_resp = _mock_response(SAMPLE_RESOLVED_MARKET)
+        mock_resp = _mock_response(SAMPLE_RESOLVED_MARKET_UP)
 
         with patch("src.data.collectors.smart_money.httpx.AsyncClient") as MockClient:
             instance = AsyncMock()
@@ -250,14 +272,7 @@ class TestFetchMarketOutcome:
     @pytest.mark.asyncio
     async def test_resolved_down(self):
         collector = SmartMoneyCollector()
-        resolved_down = [
-            {
-                "conditionId": "0xabc123",
-                "outcomes": '["Up", "Down"]',
-                "outcomePrices": "[0.0, 1.0]",
-            }
-        ]
-        mock_resp = _mock_response(resolved_down)
+        mock_resp = _mock_response(SAMPLE_RESOLVED_MARKET_DOWN)
 
         with patch("src.data.collectors.smart_money.httpx.AsyncClient") as MockClient:
             instance = AsyncMock()
@@ -273,7 +288,7 @@ class TestFetchMarketOutcome:
     @pytest.mark.asyncio
     async def test_unresolved(self):
         collector = SmartMoneyCollector()
-        mock_resp = _mock_response([])
+        mock_resp = _mock_response(SAMPLE_UNRESOLVED_MARKET)
 
         with patch("src.data.collectors.smart_money.httpx.AsyncClient") as MockClient:
             instance = AsyncMock()

@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 DATA_API_BASE = "https://data-api.polymarket.com"
 GAMMA_BASE_URL = "https://gamma-api.polymarket.com"
+CLOB_BASE_URL = "https://clob.polymarket.com"
 BTC_HOURLY_SERIES_ID = "10114"
 BTC_5M_SERIES_ID = "10684"
 HOLDER_LIMIT = 20
@@ -191,29 +192,29 @@ class SmartMoneyCollector:
         reraise=True,
     )
     async def fetch_market_outcome(self, condition_id: str) -> int | None:
-        """Check if a market is resolved. Returns 1 (Up won) or 0 (Down won)."""
-        params = {"condition_id": condition_id, "closed": "true"}
+        """Check if a market is resolved. Returns 1 (Up won) or 0 (Down won).
 
+        Uses CLOB API (not Gamma) because Gamma's /markets?condition_id=
+        can return the wrong market for 5m series condition IDs.
+        """
         async with httpx.AsyncClient(timeout=self.timeout) as client:
-            resp = await client.get(f"{GAMMA_BASE_URL}/markets", params=params)
+            resp = await client.get(f"{CLOB_BASE_URL}/markets/{condition_id}")
             resp.raise_for_status()
 
-        data: list[dict[str, Any]] = resp.json()
-        if not data:
+        market: dict[str, Any] = resp.json()
+        if not market.get("closed"):
             return None
 
-        market = data[0]
-        outcomes = _parse_json_field(market.get("outcomes", "[]"))
-        prices = _parse_json_field(market.get("outcomePrices", "[]"))
+        tokens = market.get("tokens", [])
+        winner_map = {t["outcome"].lower(): t.get("winner") for t in tokens}
 
-        if not prices:
-            return None
-
-        price_map = {name.lower(): float(p) for name, p in zip(outcomes, prices, strict=False)}
-        up_price = price_map.get("up", price_map.get("yes", 0.0))
-
-        if up_price >= 0.99:
-            return 1  # Up won
-        if up_price <= 0.01:
-            return 0  # Down won
+        if winner_map.get("up") is True:
+            return 1
+        if winner_map.get("down") is True:
+            return 0
+        # Fallback for Yes/No markets
+        if winner_map.get("yes") is True:
+            return 1
+        if winner_map.get("no") is True:
+            return 0
         return None  # Not yet resolved
