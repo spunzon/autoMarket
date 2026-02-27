@@ -4,6 +4,16 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ---
 
+## 2026-02-27
+
+### feat: Use CLOB orderbook prices for paper trading
+
+- **`smart_money.py`**: Parse `clobTokenIds` from Gamma API response, return `up_token_id` / `down_token_id` per market.
+- **`paper_trading_tick.py`**: Fetch CLOB orderbook `best_ask` as real entry price before placing paper trades. Falls back to Gamma mid-prices if orderbook fetch fails or is empty.
+- More realistic paper trade entry prices — reflects what you'd actually pay on the orderbook rather than indicative mid-prices.
+
+---
+
 ## 2026-02-26
 
 ### feat: Paper Trading Pipeline (Sprint 4 — Decision Layer)

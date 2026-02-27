@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 import numpy as np
 
+from src.data.collectors.polymarket import PolymarketCollector
 from src.data.collectors.smart_money import BTC_5M_SERIES_ID, SmartMoneyCollector
 from src.data.db.paper_trade_queries import (
     get_daily_pnl,
@@ -108,9 +109,33 @@ async def _process_market(
         x_input = np.array([[features[name] for name in FEATURE_NAMES]])
         proba = model.predict_proba(x_input)[0]
 
-        # Get market prices
+        # Get market prices — prefer CLOB best_ask over Gamma mid-prices
         market_up_price = market.get("up_price", 0.5)
         market_down_price = market.get("down_price", 0.5)
+
+        up_token_id = market.get("up_token_id", "")
+        down_token_id = market.get("down_token_id", "")
+        if up_token_id and down_token_id:
+            try:
+                poly = PolymarketCollector()
+                up_book = await poly.fetch_orderbook(up_token_id)
+                down_book = await poly.fetch_orderbook(down_token_id)
+                if up_book["best_ask"] > 0:
+                    market_up_price = up_book["best_ask"]
+                if down_book["best_ask"] > 0:
+                    market_down_price = down_book["best_ask"]
+                logger.debug(
+                    "CLOB prices for %s: up_ask=%.3f down_ask=%.3f (gamma: %.3f/%.3f)",
+                    condition_id,
+                    market_up_price,
+                    market_down_price,
+                    market.get("up_price", 0),
+                    market.get("down_price", 0),
+                )
+            except Exception:
+                logger.warning(
+                    "CLOB orderbook fetch failed for %s, using Gamma prices", condition_id
+                )
 
         # Risk check
         daily_pnl = get_daily_pnl(session)

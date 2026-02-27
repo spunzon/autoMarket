@@ -92,6 +92,10 @@ class SmartMoneyCollector:
                 price_map = {
                     name.lower(): float(p) for name, p in zip(outcomes, prices, strict=False)
                 }
+                clob_ids = _parse_json_field(market.get("clobTokenIds", "[]"))
+                token_map = {
+                    name.lower(): tid for name, tid in zip(outcomes, clob_ids, strict=False)
+                }
                 results.append(
                     {
                         "conditionId": market["conditionId"],
@@ -100,6 +104,8 @@ class SmartMoneyCollector:
                         "volume": float(market.get("volume", 0) or 0),
                         "up_price": price_map.get("up", price_map.get("yes", 0.0)),
                         "down_price": price_map.get("down", price_map.get("no", 0.0)),
+                        "up_token_id": token_map.get("up", token_map.get("yes", "")),
+                        "down_token_id": token_map.get("down", token_map.get("no", "")),
                     }
                 )
             except (KeyError, ValueError) as exc:
