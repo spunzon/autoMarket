@@ -14,6 +14,7 @@ from src.data.collectors.polymarket import PolymarketCollector
 from src.data.collectors.smart_money import BTC_5M_SERIES_ID, SmartMoneyCollector
 from src.data.db.paper_trade_queries import (
     get_daily_pnl,
+    get_total_settled_pnl,
     get_unsettled_trades,
     insert_paper_trade,
     trade_exists,
@@ -109,46 +110,28 @@ async def _process_market(
         x_input = np.array([[features[name] for name in FEATURE_NAMES]])
         proba = model.predict_proba(x_input)[0]
 
-        # Get market prices — prefer CLOB best_ask over Gamma mid-prices
-        market_up_price = market.get("up_price", 0.5)
-        market_down_price = market.get("down_price", 0.5)
-
+        # CLOB prices only — skip if unavailable
         up_token_id = market.get("up_token_id", "")
         down_token_id = market.get("down_token_id", "")
-        if up_token_id and down_token_id:
-            try:
-                poly = PolymarketCollector()
-                up_book = await poly.fetch_orderbook(up_token_id)
-                down_book = await poly.fetch_orderbook(down_token_id)
-                if up_book["best_ask"] > 0:
-                    market_up_price = up_book["best_ask"]
-                if down_book["best_ask"] > 0:
-                    market_down_price = down_book["best_ask"]
-                logger.debug(
-                    "CLOB prices for %s: up_ask=%.3f down_ask=%.3f (gamma: %.3f/%.3f)",
-                    condition_id,
-                    market_up_price,
-                    market_down_price,
-                    market.get("up_price", 0),
-                    market.get("down_price", 0),
-                )
-            except Exception:
-                logger.warning(
-                    "CLOB orderbook fetch failed for %s, using Gamma prices", condition_id
-                )
+        if not (up_token_id and down_token_id):
+            return
+        try:
+            poly = PolymarketCollector()
+            up_book = await poly.fetch_orderbook(up_token_id)
+            down_book = await poly.fetch_orderbook(down_token_id)
+            market_up_price = up_book["best_ask"]
+            market_down_price = down_book["best_ask"]
+            if market_up_price <= 0 or market_down_price <= 0:
+                logger.debug("paper_trading_tick: no CLOB asks for %s", condition_id)
+                return
+        except Exception:
+            logger.warning("paper_trading_tick: CLOB fetch failed for %s, skip", condition_id)
+            return
 
-        # Risk check
-        daily_pnl = get_daily_pnl(session)
-
-        # Compute bankroll from starting + total settled pnl
-        from sqlalchemy import func, select
-
-        from src.data.db.models import PaperTrade
-
-        total_settled = session.execute(
-            select(func.coalesce(func.sum(PaperTrade.pnl), 0.0)).where(PaperTrade.pnl.isnot(None))
-        ).scalar_one()
-        bankroll = risk_params.starting_bankroll + float(total_settled)
+        # Risk check — isolated per model
+        daily_pnl = get_daily_pnl(session, model_name=MODEL_NAME)
+        total_settled = get_total_settled_pnl(session, model_name=MODEL_NAME)
+        bankroll = risk_params.starting_bankroll + total_settled
 
         # Decide
         trade = decide_trade(

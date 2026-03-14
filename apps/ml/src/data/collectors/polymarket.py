@@ -166,8 +166,10 @@ class PolymarketCollector:
         bids = data.get("bids", [])
         asks = data.get("asks", [])
 
-        best_bid = float(bids[0]["price"]) if bids else 0.0
-        best_ask = float(asks[0]["price"]) if asks else 0.0
+        # CLOB returns bids ascending and asks descending, so best
+        # prices (highest bid, lowest ask) are at the end of each list.
+        best_bid = max((float(b["price"]) for b in bids), default=0.0)
+        best_ask = min((float(a["price"]) for a in asks), default=0.0)
         spread = round(best_ask - best_bid, 4) if (best_bid > 0 and best_ask > 0) else 0.0
 
         return {

@@ -493,3 +493,14 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
 **Walk-forward:** 864/288/288 (~3 días train / 1 día test / 1 día step). Con 7 días → 4 folds.
 **Estado:** 🧪 EN PRUEBA (EXP-017, 2026-02-26) — Script y features implementados, pendiente acumulación de datos (>= 7 días desde 2026-02-25).
 **Umbral éxito:** AUC > 0.55. Marginal: 0.52-0.55. Refutada: < 0.52.
+
+**Resultado final (2026-03-14):**
+- AUC inicial reportado: 0.815 — FALSO por leakage doble
+- **Leakage 1:** BTC features computadas con `end_date` (cierre del mercado) en lugar de T-10min pre-apertura. `btc_return_5m` ≈ label.
+- **Leakage 2:** `polymarket_trader_stats.pnl` sin corte temporal — PnL futuro en folds del pasado.
+- AUC limpio (13 folds, sin leakage): **0.664 (LogReg, C_full)**
+  - Config A (solo holders): 0.503 — ruido
+  - Config B (holders + BTC): 0.518 — ruido
+  - Config C_full (completo): 0.664 — señal real (requiere combinación de todos los grupos)
+- Features PnL excluidas permanentemente hasta reconstrucción histórica
+- Modelo `sm5_logreg_clean v1` en producción desde 2026-03-14 15:01 UTC

@@ -106,6 +106,12 @@ def _load_bundles(session) -> list[MarketBundle]:
             )
 
     # 3) All holders for these snapshots
+    # Build O(1) lookup: snapshot_id -> condition_id
+    snap_to_cid: dict[str, str] = {}
+    for bundle in bundles_by_cid.values():
+        for snap in bundle.snapshots:
+            snap_to_cid[snap["id"]] = bundle.condition_id
+
     if snapshot_ids:
         holders = session.execute(
             text(
@@ -118,21 +124,15 @@ def _load_bundles(session) -> list[MarketBundle]:
 
         for snap_id, wallet, oi, amount in holders:
             snap_key = str(snap_id)
-            # Find which bundle this snapshot belongs to
-            for bundle in bundles_by_cid.values():
-                for snap in bundle.snapshots:
-                    if snap["id"] == snap_key:
-                        bundle.holders_by_snapshot.setdefault(snap_key, []).append(
-                            {
-                                "wallet": wallet,
-                                "outcome_index": int(oi),
-                                "amount": float(amount),
-                            }
-                        )
-                        break
-                else:
-                    continue
-                break
+            cid = snap_to_cid.get(snap_key)
+            if cid and cid in bundles_by_cid:
+                bundles_by_cid[cid].holders_by_snapshot.setdefault(snap_key, []).append(
+                    {
+                        "wallet": wallet,
+                        "outcome_index": int(oi),
+                        "amount": float(amount),
+                    }
+                )
 
     # 4) All trader stats (load entire table — ~4K rows, small)
     stats_rows = session.execute(
@@ -190,9 +190,15 @@ def build_feature_matrix(
 ) -> tuple[np.ndarray, np.ndarray, list[str]]:
     """Build X, y matrices from market bundles.
 
-    Uses the LAST snapshot for holder features.
-    Uses ALL snapshots for evolution features.
-    Skips markets with < MIN_HOLDERS in the last snapshot.
+    FIX (anti-leakage):
+    - Uses the FIRST snapshot (T-10m before close = pre-market, before open)
+      instead of the last (T-1m = during market).
+    - Passes snapshot_time to BTC context features, NOT end_date.
+      Using end_date caused btc_return_5m ≈ outcome (direct leakage).
+    - PnL features (pnl_weighted_lean, avg_pnl_up/down, pnl_divergence)
+      are EXCLUDED: polymarket_trader_stats has no temporal cutoff so
+      future PnL leaks into past folds. Drop until historical PnL is available.
+    Skips markets with < MIN_HOLDERS in the pre-open snapshot.
 
     Returns: (X, y, feature_names)
     """
@@ -200,27 +206,37 @@ def build_feature_matrix(
     y_vec: list[int] = []
     skipped = 0
 
+    # Features excluded due to temporal leakage in trader PnL stats
+    PNL_FEATURES = {
+        "sm5_pnl_weighted_lean",
+        "sm5_avg_pnl_up",
+        "sm5_avg_pnl_down",
+        "sm5_pnl_divergence",
+    }
+    clean_feature_names = [f for f in FEATURE_NAMES if f not in PNL_FEATURES]
+
     for bundle in bundles:
         if not bundle.snapshots:
             skipped += 1
             continue
 
-        last_snap = bundle.snapshots[-1]
-        last_holders = bundle.holders_by_snapshot.get(last_snap["id"], [])
+        # Use FIRST snapshot (pre-market, T-10m before close)
+        pre_snap = bundle.snapshots[0]
+        pre_holders = bundle.holders_by_snapshot.get(pre_snap["id"], [])
 
-        if len(last_holders) < MIN_HOLDERS:
+        if len(pre_holders) < MIN_HOLDERS:
             skipped += 1
             continue
 
         # Compute all feature groups
         feats: dict[str, float | None] = {}
 
-        feats.update(compute_holder_features(last_holders, bundle.trader_stats))
+        feats.update(compute_holder_features(pre_holders, bundle.trader_stats))
         feats.update(
             compute_market_features(
-                last_snap["up_price"],
-                last_snap["down_price"],
-                last_snap["volume"],
+                pre_snap["up_price"],
+                pre_snap["down_price"],
+                pre_snap["volume"],
             )
         )
 
@@ -228,11 +244,12 @@ def build_feature_matrix(
         evo_snaps = _enrich_snapshots_for_evolution(bundle)
         feats.update(compute_evolution_features(evo_snaps))
 
-        feats.update(compute_btc_context_features(klines, bundle.end_date))
-        feats.update(compute_temporal_features_5m(bundle.end_date))
+        # FIX: use pre-market snapshot_time, NOT end_date
+        feats.update(compute_btc_context_features(klines, pre_snap["snapshot_time"]))
+        feats.update(compute_temporal_features_5m(pre_snap["snapshot_time"]))
 
-        # Build row in canonical order, replacing None with 0.0
-        row = [feats.get(name, 0.0) or 0.0 for name in FEATURE_NAMES]
+        # Build row using only clean (non-leaky) features
+        row = [feats.get(name, 0.0) or 0.0 for name in clean_feature_names]
         x_rows.append(row)
         y_vec.append(bundle.outcome)
 
@@ -240,9 +257,9 @@ def build_feature_matrix(
         print(f"  Skipped {skipped} markets (no snapshots or < {MIN_HOLDERS} holders)")
 
     if not x_rows:
-        return np.empty((0, len(FEATURE_NAMES))), np.empty(0), FEATURE_NAMES
+        return np.empty((0, len(clean_feature_names))), np.empty(0), clean_feature_names
 
-    return np.array(x_rows), np.array(y_vec), FEATURE_NAMES
+    return np.array(x_rows), np.array(y_vec), clean_feature_names
 
 
 def _enrich_snapshots_for_evolution(bundle: MarketBundle) -> list[dict]:

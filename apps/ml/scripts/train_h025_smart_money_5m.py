@@ -65,9 +65,9 @@ CONFIG_B = CONFIG_A + _BTC_CONTEXT
 CONFIG_C = CONFIG_B + _EVOLUTION + _TEMPORAL
 
 
-def _get_feature_indices(names: list[str]) -> list[int]:
-    """Map feature names to column indices in the full matrix."""
-    return [FEATURE_NAMES.index(n) for n in names]
+def _get_feature_indices(names: list[str], actual_names: list[str]) -> list[int]:
+    """Map feature names to column indices in the actual matrix (may differ from FEATURE_NAMES)."""
+    return [actual_names.index(n) for n in names if n in actual_names]
 
 
 def _train_predict(
@@ -279,7 +279,7 @@ def main() -> None:
 
     # ---- Build feature matrix ----
     print("\nBuilding feature matrix...")
-    X, y, feat_names = build_feature_matrix(bundles, klines)
+    X, y, feature_names = build_feature_matrix(bundles, klines)
     print(f"Feature matrix: {X.shape[0]} samples × {X.shape[1]} features")
 
     if len(y) < min_samples:
@@ -290,12 +290,12 @@ def main() -> None:
     print(f"Target: {n_up} up ({n_up / len(y) * 100:.1f}%) / {len(y) - n_up} down")
 
     # ---- Feature statistics ----
-    print_feature_statistics(X, feat_names)
+    print_feature_statistics(X, feature_names)
 
     # ---- Correlation with target ----
     print(f"\n{'Feature':<28} {'Corr w/ target':>15}")
     print("-" * 45)
-    for j, name in enumerate(feat_names):
+    for j, name in enumerate(feature_names):
         col = X[:, j]
         if col.std() > 0:
             corr = np.corrcoef(col, y)[0, 1]
@@ -307,9 +307,9 @@ def main() -> None:
     # ---- Experiment configs ----
     models = ["logreg", "lightgbm"]
     configs = {
-        "A_smart_money": (CONFIG_A, _get_feature_indices(CONFIG_A)),
-        "B_plus_btc": (CONFIG_B, _get_feature_indices(CONFIG_B)),
-        "C_full": (CONFIG_C, _get_feature_indices(CONFIG_C)),
+        "A_smart_money": (CONFIG_A, _get_feature_indices(CONFIG_A, feature_names)),
+        "B_plus_btc": (CONFIG_B, _get_feature_indices(CONFIG_B, feature_names)),
+        "C_full": (CONFIG_C, _get_feature_indices(CONFIG_C, feature_names)),
     }
 
     results: dict[str, dict[str, dict]] = {}
@@ -336,9 +336,11 @@ def main() -> None:
         X_cfg = X[:, cfg_idx]
         if len(np.unique(y)) < 2:
             continue
-        imp = get_feature_importance(X_cfg, y, cfg_names)
+        # Use only names that survived the anti-leakage filter
+        clean_cfg_names = [n for n in cfg_names if n in feature_names]
+        imp = get_feature_importance(X_cfg, y, clean_cfg_names)
         sorted_imp = sorted(imp.items(), key=lambda kv: kv[1], reverse=True)
-        print(f"\n  --- {cfg_name} ({len(cfg_names)} features) ---")
+        print(f"\n  --- {cfg_name} ({len(clean_cfg_names)} features) ---")
         for name, val in sorted_imp:
             print(f"  {name:<28} {val:>7.1%}")
 

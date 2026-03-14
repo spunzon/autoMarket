@@ -73,16 +73,26 @@ def get_recent_trades(session: Session, limit: int = 50) -> list[PaperTrade]:
     )
 
 
-def get_daily_pnl(session: Session) -> float:
+def get_daily_pnl(session: Session, model_name: str | None = None) -> float:
     """Sum of settled P&L for today (UTC). Returns 0.0 if no trades."""
     today_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-    result = session.execute(
-        select(func.coalesce(func.sum(PaperTrade.pnl), 0.0)).where(
-            PaperTrade.settled_at.isnot(None),
-            PaperTrade.settled_at >= today_start,
-        )
-    ).scalar_one()
-    return float(result)
+    stmt = select(func.coalesce(func.sum(PaperTrade.pnl), 0.0)).where(
+        PaperTrade.settled_at.isnot(None),
+        PaperTrade.settled_at >= today_start,
+    )
+    if model_name is not None:
+        stmt = stmt.where(PaperTrade.model_name == model_name)
+    return float(session.execute(stmt).scalar_one())
+
+
+def get_total_settled_pnl(session: Session, model_name: str | None = None) -> float:
+    """Sum of all settled P&L. Optionally filtered by model_name."""
+    stmt = select(func.coalesce(func.sum(PaperTrade.pnl), 0.0)).where(
+        PaperTrade.pnl.isnot(None),
+    )
+    if model_name is not None:
+        stmt = stmt.where(PaperTrade.model_name == model_name)
+    return float(session.execute(stmt).scalar_one())
 
 
 def get_trading_summary(session: Session) -> dict:

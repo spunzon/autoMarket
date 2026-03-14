@@ -1,6 +1,5 @@
 """Data collection worker — fetches raw data every 5 min, upserts to DB.
 
-Feature computation is handled by the data-worker service (daily batch).
 Each data source is independent: one failure never stops others.
 """
 
@@ -29,6 +28,9 @@ from src.data.db.queries import (
 )
 from src.data.db.session import SessionLocal
 from src.workers.paper_trading_tick import paper_trading_tick
+from src.workers.premarket_1h_paper_trading_tick import premarket_1h_paper_trading_tick
+from src.workers.premarket_paper_trading_tick import premarket_paper_trading_tick
+from src.workers.realistic_paper_trading_tick import run_tick as realistic_paper_trading_tick
 from src.workers.smart_money_5m_tick import smart_money_5m_tick
 from src.workers.smart_money_tick import smart_money_tick
 
@@ -42,10 +44,9 @@ _last_macro_fetch: datetime | None = None
 _last_trends_fetch: datetime | None = None
 _last_ls_fetch: datetime | None = None
 
-MACRO_FETCH_INTERVAL_MINUTES = 55  # ~1 hour
-TRENDS_FETCH_INTERVAL_MINUTES = 330  # ~6 hours
-LS_FETCH_INTERVAL_MINUTES = 55  # ~1 hour (L/S data updates hourly)
-
+MACRO_FETCH_INTERVAL_MINUTES = 55
+TRENDS_FETCH_INTERVAL_MINUTES = 330
+LS_FETCH_INTERVAL_MINUTES = 55
 MACRO_SYMBOLS = ["ES=F", "GC=F", "DX-Y.NYB"]
 _MACRO_SOURCE_MAP = {"ES=F": "macro_es", "GC=F": "macro_gc", "DX-Y.NYB": "macro_dxy"}
 
@@ -98,7 +99,6 @@ def _report_tick(source_name: str, count: int, now: datetime) -> None:
 async def collect_tick() -> None:
     """Single collection cycle: fetch from all sources and write to DB."""
     global _last_macro_fetch, _last_trends_fetch
-
     btc_collector = BinanceCollector(symbol="BTCUSDT")
     eth_collector = BinanceCollector(symbol="ETHUSDT")
     now = datetime.now(UTC)
@@ -153,11 +153,6 @@ async def collect_tick() -> None:
         logger.info("Open interest: upserted")
     except Exception:
         logger.exception("Failed to collect open interest")
-
-    # -- Liquidations --------------------------------------------------
-    # NOTE: /fapi/v1/allForceOrders was retired by Binance ("endpoint out of
-    # maintenance"). Liquidations are not collected via REST; a WebSocket
-    # stream would be required for real-time data. Skipping for now.
 
     # -- Polymarket ----------------------------------------------------
     try:
@@ -243,35 +238,18 @@ def run_worker() -> None:
 
     async def _main() -> None:
         scheduler = AsyncIOScheduler()
-        scheduler.add_job(
-            collect_tick,
-            trigger="interval",
-            minutes=COLLECTION_INTERVAL_MINUTES,
-            id="collect_tick",
-            next_run_time=datetime.now(UTC),
-        )
-        scheduler.add_job(
-            smart_money_tick,
-            trigger="interval",
-            minutes=1,
-            id="smart_money_tick",
-            next_run_time=datetime.now(UTC),
-        )
-        scheduler.add_job(
-            smart_money_5m_tick,
-            trigger="interval",
-            minutes=1,
-            id="smart_money_5m_tick",
-            next_run_time=datetime.now(UTC),
-        )
-        scheduler.add_job(
-            paper_trading_tick,
-            trigger="interval",
-            minutes=1,
-            id="paper_trading_tick",
-            next_run_time=datetime.now(UTC) + timedelta(seconds=30),
-        )
-
+        now = datetime.now(UTC)
+        jobs = [
+            (collect_tick, COLLECTION_INTERVAL_MINUTES, "collect_tick", now),
+            (smart_money_tick, 1, "smart_money_tick", now),
+            (smart_money_5m_tick, 1, "smart_money_5m_tick", now),
+            (paper_trading_tick, 1, "paper_trading_tick", now + timedelta(seconds=30)),
+            (premarket_paper_trading_tick, 1, "premarket_5m_tick", now + timedelta(seconds=15)),
+            (premarket_1h_paper_trading_tick, 1, "pre_1h_tick", now + timedelta(seconds=20)),
+            (realistic_paper_trading_tick, 1, "realistic_pt_tick", now + timedelta(seconds=45)),
+        ]
+        for func, mins, jid, nrt in jobs:
+            scheduler.add_job(func, trigger="interval", minutes=mins, id=jid, next_run_time=nrt)
         stop_event = asyncio.Event()
         loop = asyncio.get_running_loop()
 

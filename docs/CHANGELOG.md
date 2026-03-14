@@ -4,7 +4,93 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ---
 
+## 2026-03-14
+
+### fix: Leakage crítico en EXP-017 / H-025 — AUC 0.815 → 0.664 real
+
+**Contexto:** El experimento H-025 (smart money 5m) devolvía AUC 0.815. Tras auditoría,
+se descubrieron dos fuentes de data leakage que inflaban artificialmente el resultado.
+
+**Fuente 1 (crítica) — BTC features al cierre del mercado:**
+- `compute_btc_context_features` recibía `bundle.end_date` como anchor temporal
+- `btc_return_5m` calculado con el close del intervalo en que el mercado cerraba
+- Equivale casi exactamente al label (si BTC subió mientras el mercado estaba abierto)
+- **Fix:** pasar `bundle.snapshots[0]["snapshot_time"]` (T-10min pre-apertura) como anchor
+
+**Fuente 2 — PnL de traders sin corte temporal:**
+- `polymarket_trader_stats` no tiene historial ni timestamps
+- El PnL reflejaba rentabilidad futura de los traders
+- **Fix:** excluir `sm5_pnl_weighted_lean`, `sm5_avg_pnl_up`, `sm5_avg_pnl_down`, `sm5_pnl_divergence`
+
+**Fix adicional de rendimiento:**
+- Loop de matching holders era O(n²) → refactorizado a O(n) con dict `snap_to_cid`
+
+**Archivo modificado:** `apps/ml/src/features/smart_money_5m_loader.py`
+
+### exp: EXP-017 — Resultado limpio sin leakage
+
+Walk-forward 13 folds (864 train / 288 test / step 288) sobre 4,813 muestras:
+
+| Config | Modelo | AUC | Comentario |
+|--------|--------|-----|-----------|
+| A_smart_money (solo holders) | LogReg | 0.503 | Ruido |
+| B_plus_btc (holders + BTC) | LogReg | 0.518 | Ruido |
+| C_full (completo) | **LogReg** | **0.664** | Señal real |
+| C_full (completo) | LightGBM | 0.626 | Señal real |
+
+- std inter-fold: ~0.035 — estable y robusto
+- **Conclusión:** La señal requiere la combinación holder positioning + contexto BTC + hora.
+  Sin contexto BTC, los holders solos no predicen nada.
+
+### feat: LogRegPredictor — nuevo modelo en registry
+
+- `apps/ml/src/models/logreg.py`: clase `LogRegPredictor` que implementa `BasePredictor`
+  (Pipeline StandardScaler + LogisticRegression, serializable vía pickle)
+- `apps/ml/scripts/train_and_save_clean_logreg.py`: entrena C_full + LogReg y guarda en registry
+- **sm5_logreg_clean v1:** 4813 samples, CV AUC 0.6619, activado
+
+### feat: Paper trading realista — sm5_logreg_clean
+
+`apps/ml/src/workers/realistic_paper_trading_tick.py`
+
+Restricciones basadas en análisis de liquidez real:
+- **Ventana:** mercados que cierran en 8-13 minutos (pre-apertura, precio ≈ 0.50)
+- **Bet sizing:** Kelly fraccional (0.25) + máx 15% del volumen pre-apertura
+- **Market impact:** +1.5% penalización en precio si bet > 10% del volumen
+- **Fee:** 2% sobre ganancias (taker fee real de Polymarket)
+- **Techo absoluto:** $50/trade, edge mínimo 4%
+- Registrado en `collector.py` como `realistic_pt_tick` (cada minuto)
+- Primer trade en vivo: 2026-03-14 15:01 UTC
+
+### analysis: Backtesting realista (walk-forward out-of-sample)
+
+`apps/ml/scripts/realistic_backtest.py`
+
+Simulación 16.7 días con restricciones reales:
+- 3,466 trades, win rate 61.2%, avg bet $23.38
+- P&L: +$15,893 sobre $1,000 bankroll, max drawdown 23.8%
+- 82.3% trades limitados por volumen (no por bankroll)
+- **Ceiling:** ~$950/día — cuello de botella = liquidez pre-apertura (~$178/mercado)
+
+### feat: premarket_1h v2 y premarket_5m v5 — reentrenamiento
+
+Datos acumulados desde Feb 25 al Mar 14 (16.7 días):
+- premarket_1h v2: 398 samples, CV AUC 0.516 (fold reciente 0.554)
+- premarket_5m v5: 4,756 samples, CV AUC 0.510
+- Paper trades reseteados para baseline limpio con modelos nuevos
+
+---
+
 ## 2026-02-27
+
+### feat: Pre-market 5m paper trading pipeline
+
+- **`premarket_5m.py`**: 7-feature module (5 BTC context + 2 temporal) — uses only data available before the 5-minute market opens.
+- **`train_premarket_5m.py`**: Training from resolved Polymarket market outcomes (smart money labels), not raw kline up/down. Walk-forward CV with TimeSeriesSplit (5 splits). 599 samples from 2.1 days.
+- **`premarket_paper_trading_tick.py`**: Paper trading worker that predicts and bets 0-60s **before** market opens. Coexists with existing `sm5_lightgbm` via distinct `model_name`.
+- **`collector.py`**: Registered premarket tick at 15s offset.
+- **`test_premarket_5m.py`**: 16 unit tests for feature names, feature computation, and pre-open window detection.
+- **E2E verified**: model load → market detection → pre-open window → features → predict → CLOB → trade → settlement. First paper trade placed 30s before open, settled after oracle resolution.
 
 ### feat: Use CLOB orderbook prices for paper trading
 
