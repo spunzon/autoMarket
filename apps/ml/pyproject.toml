@@ -28,6 +28,8 @@ dependencies = [
     # Market data
     "yfinance>=0.2.36",
     "pytrends>=4.9",
+    # Trading (Polymarket CLOB)
+    "py-clob-client>=0.0.1",
 ]
 
 [project.optional-dependencies]

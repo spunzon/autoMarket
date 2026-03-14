@@ -319,3 +319,19 @@ Cualquiera de estos triggeriza el circuit breaker y notifica por Telegram inmedi
 5. En cada sprint, ejecutar tests antes de pasar al siguiente
 6. NO setear LIVE_TRADING_ENABLED=true — eso lo decide Samu manualmente
 7. Documentar en CHANGELOG.md al finalizar cada sprint
+
+---
+
+## Progress Log
+
+### 2026-03-14 — Sprint 5.1 CLOB Integration ✅
+
+- Added `py-clob-client>=0.0.1` to pyproject.toml (installed v0.34.6)
+- Created `src/trading/__init__.py` — trading module package
+- Created `src/trading/wallet.py` — private key from env, get_signer(), get_usdc_balance(), get_usdc_allowance(), is_configured()
+- Created `src/trading/clob_client.py` — wrapper: place_order, cancel_order, get_order_status, get_fills, create_api_key with retry/error handling
+- Created `scripts/setup_wallet.py` — wallet verification script, handles missing key gracefully with setup instructions
+- Added 10 env vars to docker-compose.yml ml-api service (all empty/placeholder, LIVE_TRADING_ENABLED=false)
+- Rebuilt Docker image — py-clob-client imports verified
+- 14 unit tests in tests/test_clob_client.py — all passing (wallet config, key derivation, mocked CLOB operations)
+- Full test suite: 338 passed, 1 pre-existing failure (file size on realistic_paper_trading_tick.py)

@@ -6,6 +6,14 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-03-14
 
+### feat: Sprint 5.1 — CLOB Integration (Polymarket trading infra)
+
+- Added `py-clob-client` dependency to pyproject.toml
+- Created `src/trading/` module: wallet.py (key management, balance queries) + clob_client.py (order placement/cancellation/status wrapper)
+- Created `scripts/setup_wallet.py` for wallet verification (handles missing key gracefully)
+- Added Polymarket trading env vars to docker-compose.yml (all empty/placeholder, LIVE_TRADING_ENABLED=false)
+- 14 unit tests covering wallet config, key derivation, and mocked CLOB operations
+
 ### fix: Leakage crítico en EXP-017 / H-025 — AUC 0.815 → 0.664 real
 
 **Contexto:** El experimento H-025 (smart money 5m) devolvía AUC 0.815. Tras auditoría,

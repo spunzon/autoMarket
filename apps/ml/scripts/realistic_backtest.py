@@ -15,22 +15,22 @@ Uso:
 
 from __future__ import annotations
 
-import numpy as np
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Literal
 
+import numpy as np
 from sklearn.linear_model import LogisticRegression
-from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sqlalchemy import text
 
+from src.data.db.session import SessionLocal
 from src.features.smart_money_5m_loader import (
     build_feature_matrix,
     load_btc_klines_5m,
     load_resolved_markets_batch,
 )
-from src.data.db.session import SessionLocal
-from sqlalchemy import text
-from datetime import timedelta
 
 # ── Parámetros de simulación ──────────────────────────────────────────────────
 STARTING_BANKROLL     = 1_000.0   # $ virtuales
@@ -277,14 +277,14 @@ def print_results(sim: SimResult):
 
     # Distribución de bet sizes
     bets = [t.bet_size for t in sim.trades]
-    print(f"\nBet sizes:")
+    print("\nBet sizes:")
     print(f"  Mínimo: ${min(bets):.2f}")
     print(f"  Mediana: ${np.median(bets):.2f}")
     print(f"  Máximo: ${max(bets):.2f}")
     print(f"  % limitados por volumen: {sum(1 for t in sim.trades if t.volume_at_entry > 0 and t.bet_size >= t.volume_at_entry * MAX_VOL_FRACTION * 0.99) / sim.n_trades:.1%}")
 
     # Escalabilidad
-    print(f"\nEscalabilidad (estimado):")
+    print("\nEscalabilidad (estimado):")
     for bankroll_mult in [1, 5, 10, 50]:
         scaled_pnl = pnl_per_day * bankroll_mult  # limitado por volumen, no por bankroll
         print(f"  Bankroll ${STARTING_BANKROLL * bankroll_mult:,.0f} → ${scaled_pnl:.0f}/día (limitado por liquidez del mercado)")
@@ -300,7 +300,6 @@ def main():
         return
 
     # Rango de klines necesario
-    from datetime import datetime
     start_dt = bundles[0].end_date - timedelta(hours=2)
     end_dt = bundles[-1].end_date + timedelta(hours=1)
     klines = load_btc_klines_5m(start_dt, end_dt)

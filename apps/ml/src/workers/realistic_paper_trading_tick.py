@@ -14,26 +14,23 @@ Corre cada 30s. Busca mercados 5m que cierran en 8-12 minutos
 from __future__ import annotations
 
 import logging
-import pickle
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 from sqlalchemy.orm import Session
 
-from src.data.db.session import SessionLocal
 from src.data.db.paper_trade_queries import (
-    insert_paper_trade,
     get_unsettled_trades,
+    insert_paper_trade,
     settle_trade,
-    trade_exists,
 )
+from src.data.db.session import SessionLocal
 from src.features.smart_money_5m import (
+    FEATURE_NAMES,
     compute_btc_context_features,
-    compute_evolution_features,
     compute_holder_features,
     compute_market_features,
     compute_temporal_features_5m,
-    FEATURE_NAMES,
 )
 from src.models.logreg import LogRegPredictor
 from src.models.registry import load_active_model
@@ -89,7 +86,7 @@ def _load_model() -> LogRegPredictor | None:
 def _fetch_active_markets(db: Session) -> list[dict]:
     """Mercados 5m que cierran en WINDOW_MIN_MIN - WINDOW_MAX_MIN minutos."""
     from sqlalchemy import text
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     lo = now + timedelta(minutes=WINDOW_MIN_MIN)
     hi = now + timedelta(minutes=WINDOW_MAX_MIN)
     rows = db.execute(text("""
@@ -134,8 +131,8 @@ def _fetch_trader_stats(db: Session, wallets: list[str]) -> dict:
 
 
 def _fetch_btc_klines(db: Session, end_time: datetime):
-    from sqlalchemy import text
     import pandas as pd
+    from sqlalchemy import text
     rows = db.execute(text("""
         SELECT timestamp, close, volume FROM raw_klines
         WHERE symbol='BTCUSDT' AND interval='5m'
@@ -151,7 +148,8 @@ def _fetch_btc_klines(db: Session, end_time: datetime):
 def _try_clob_price(condition_id: str, direction: str) -> float | None:
     """Intenta obtener best_ask del CLOB de Polymarket."""
     try:
-        import urllib.request, json
+        import json
+        import urllib.request
         url = f"https://clob.polymarket.com/book?token_id={condition_id}"
         req = urllib.request.Request(url, headers={"User-Agent": "automarket/1.0"})
         with urllib.request.urlopen(req, timeout=3) as r:
