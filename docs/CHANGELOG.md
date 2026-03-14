@@ -6,6 +6,16 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-03-14
 
+### feat: Sprint 5.4 — Monitoring & Validation Report
+
+- Created `scripts/paper_validation_report.py` — go/no-go checkpoint evaluating 5 criteria (win rate ≥ 55%, P&L > 0, N trades ≥ 100, max drawdown ≤ 30%, AUC 7d ≥ 0.58) with clear PASS/FAIL table, GO/NO-GO verdict, and activation instructions
+- Created `scripts/daily_trading_summary.py` — daily P&L report for Telegram: paper + live stats, backtest comparison ($950/day), model drift (AUC 7d)
+- Created `src/api/routes/trading.py` — `GET /api/v1/trading/status` endpoint returning live_trading_enabled, bankrolls, P&L today, open trades, win rates 7d, last_trade_at
+- Registered trading router in FastAPI main app
+- 15 new tests: 9 paper_validation_report (zero trades, all-pass GO, failing win rate NO-GO, drawdown, AUC manual, insufficient trades) + 3 trading status API (empty defaults, with data, live enabled flag) + 3 AUC unit tests
+- Verified in Docker: validation report runs (2 settled trades → NO-GO as expected), daily summary runs, trading/status endpoint returns live data
+- Full suite: 390 passed (1 pre-existing file-size failure, 1 skipped)
+
 ### feat: Sprint 5.3 — Live Trading Worker (dry-run mode)
 
 - Created `src/trading/notifier.py` — TelegramNotifier with graceful degradation (logs when unconfigured), rate limiting (5 msgs/min via deque), and 4 notification types (trade, settlement, daily summary, circuit breaker)

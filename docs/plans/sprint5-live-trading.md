@@ -356,3 +356,13 @@ Cualquiera de estos triggeriza el circuit breaker y notifica por Telegram inmedi
 - 8 notifier tests (graceful degradation, rate limiting) + 7 live trading tests (dry-run no CLOB, circuit breaker, settlement P&L win/lose, compute_bet)
 - Full suite: 378 passed, 1 pre-existing failure (file size for realistic_paper_trading_tick.py), 1 skipped
 - Dry-run verified: worker found 1 market in window, bankroll=$995.51, skipped (dedup with paper trade), no CLOB calls made, TelegramNotifier gracefully disabled
+
+### 2026-03-14 — Sprint 5.4 Monitoring & Validation Report ✅
+
+- Created `scripts/paper_validation_report.py` — evaluates 5 go-live criteria, outputs PASS/FAIL table + GO/NO-GO verdict, prints activation instructions if GO
+- Created `scripts/daily_trading_summary.py` — daily P&L summary (paper + live), backtest comparison, model drift AUC 7d, sends via Telegram if configured
+- Created `src/api/routes/trading.py` — `GET /api/v1/trading/status` endpoint with bankrolls, P&L today, open trades, win rates, last_trade_at
+- Registered trading router in FastAPI main app
+- 15 new tests (9 validation report + 3 AUC + 3 trading API) — all passing
+- Docker verified: validation report shows 2 settled trades → NO-GO (correct), daily summary shows $989.84 bankroll, trading/status endpoint returns live data
+- Full suite: 390 passed, 1 pre-existing failure (file size), 1 skipped
