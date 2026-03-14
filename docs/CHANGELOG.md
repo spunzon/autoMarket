@@ -6,6 +6,16 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-03-14
 
+### feat: Sprint 5.3 — Live Trading Worker (dry-run mode)
+
+- Created `src/trading/notifier.py` — TelegramNotifier with graceful degradation (logs when unconfigured), rate limiting (5 msgs/min via deque), and 4 notification types (trade, settlement, daily summary, circuit breaker)
+- Created `src/workers/live_trading_tick.py` — live trading worker (264 lines) that runs every 60s: settles resolved trades, updates open fills via CLOB (live only), runs risk check, detects markets in 8-13 min window, predicts with sm5_logreg_clean, sizes bets (Kelly 0.25, MAX_BET=$25), and places orders (or logs DRY RUN)
+- Extracted `src/workers/trading_helpers.py` — shared data-fetching and bet-sizing functions (keeps both workers under 300 lines)
+- Registered `live_trading_tick` in collector.py (1 min interval, 55s offset)
+- 15 new tests: 8 notifier (graceful degradation, rate limiting) + 7 live trading (dry-run, circuit breaker, settlement P&L win/lose, compute_bet)
+- Full suite: 378 passed (1 pre-existing file-size failure, 1 skipped)
+- Dry-run verified in Docker: worker executes, finds markets, skips duplicates, no CLOB calls
+
 ### feat: Sprint 5.2 — Order Lifecycle (live_trades, order_tracker, risk_manager)
 
 - Created `LiveTrade` model in `src/data/db/models.py` with 21 columns (id, condition_id, series_id, order_id, direction, model fields, fill tracking, status, outcome, pnl, is_dry_run, timestamps)

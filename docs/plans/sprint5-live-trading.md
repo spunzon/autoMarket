@@ -346,3 +346,13 @@ Cualquiera de estos triggeriza el circuit breaker y notifica por Telegram inmedi
 - Created `src/trading/risk_manager.py` — RiskManager reads 4 env vars (ENABLED, DAILY_LIMIT, MAX_OPEN_TRADES, MAX_BET), can_place_trade checks all constraints, trigger_circuit_breaker sets in-memory flag
 - 15 order_tracker tests + 10 risk_manager tests = 25 new tests, all passing (SQLite in-memory)
 - Full suite: 363 passed, 1 pre-existing failure (file size), 1 skipped
+
+### 2026-03-14 — Sprint 5.3 Live Trading Worker ✅
+
+- Created `src/trading/notifier.py` — TelegramNotifier with graceful degradation (no token → log only), rate limiting (5 msgs/min via deque), 4 notification types
+- Created `src/workers/live_trading_tick.py` (264 lines) — full live trading worker: settle → update fills → risk check → market detection → predict → size → place/dry-run
+- Extracted `src/workers/trading_helpers.py` (184 lines) — shared data-fetching and bet-sizing functions used by both paper and live workers
+- Registered `live_trading_tick` in collector.py — 1 min interval, 55s offset
+- 8 notifier tests (graceful degradation, rate limiting) + 7 live trading tests (dry-run no CLOB, circuit breaker, settlement P&L win/lose, compute_bet)
+- Full suite: 378 passed, 1 pre-existing failure (file size for realistic_paper_trading_tick.py), 1 skipped
+- Dry-run verified: worker found 1 market in window, bankroll=$995.51, skipped (dedup with paper trade), no CLOB calls made, TelegramNotifier gracefully disabled

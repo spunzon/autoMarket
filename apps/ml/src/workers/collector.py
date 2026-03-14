@@ -30,6 +30,7 @@ from src.data.db.session import SessionLocal
 from src.workers.paper_trading_tick import paper_trading_tick
 from src.workers.premarket_1h_paper_trading_tick import premarket_1h_paper_trading_tick
 from src.workers.premarket_paper_trading_tick import premarket_paper_trading_tick
+from src.workers.live_trading_tick import run_tick as live_trading_tick
 from src.workers.realistic_paper_trading_tick import run_tick as realistic_paper_trading_tick
 from src.workers.smart_money_5m_tick import smart_money_5m_tick
 from src.workers.smart_money_tick import smart_money_tick
@@ -247,6 +248,7 @@ def run_worker() -> None:
             (premarket_paper_trading_tick, 1, "premarket_5m_tick", now + timedelta(seconds=15)),
             (premarket_1h_paper_trading_tick, 1, "pre_1h_tick", now + timedelta(seconds=20)),
             (realistic_paper_trading_tick, 1, "realistic_pt_tick", now + timedelta(seconds=45)),
+            (live_trading_tick, 1, "live_trading_tick", now + timedelta(seconds=55)),
         ]
         for func, mins, jid, nrt in jobs:
             scheduler.add_job(func, trigger="interval", minutes=mins, id=jid, next_run_time=nrt)

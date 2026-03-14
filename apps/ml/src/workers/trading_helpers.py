@@ -1,0 +1,184 @@
+"""Shared helpers for paper/live trading workers (data fetching, features, bet sizing)."""
+
+from __future__ import annotations
+
+import logging
+from datetime import UTC, datetime, timedelta
+
+import numpy as np
+from sqlalchemy import text as sqlt
+from sqlalchemy.orm import Session
+
+from src.features.smart_money_5m import (
+    FEATURE_NAMES,
+    compute_btc_context_features,
+    compute_holder_features,
+    compute_market_features,
+    compute_temporal_features_5m,
+)
+
+log = logging.getLogger(__name__)
+
+SERIES_ID = "10684"
+EXCLUDED = {
+    "sm5_pnl_weighted_lean", "sm5_avg_pnl_up",
+    "sm5_avg_pnl_down", "sm5_pnl_divergence",
+}
+CLEAN_FEATURES = [f for f in FEATURE_NAMES if f not in EXCLUDED]
+
+
+def fetch_active_markets(
+    db: Session, window_min: int = 8, window_max: int = 13,
+) -> list[dict]:
+    """Markets closing in window_min - window_max minutes."""
+    now = datetime.now(UTC)
+    lo = now + timedelta(minutes=window_min)
+    hi = now + timedelta(minutes=window_max)
+    rows = db.execute(sqlt("""
+        SELECT DISTINCT ON (condition_id)
+            condition_id, end_date,
+            CAST(up_price AS float) as up_price,
+            CAST(down_price AS float) as down_price,
+            CAST(volume AS float) as volume,
+            id as snapshot_id,
+            snapshot_time
+        FROM polymarket_market_snapshots
+        WHERE series_id = :sid
+          AND end_date BETWEEN :lo AND :hi
+          AND outcome IS NULL
+        ORDER BY condition_id, snapshot_time DESC
+    """), {"sid": SERIES_ID, "lo": lo, "hi": hi}).fetchall()
+    return [dict(r._mapping) for r in rows]
+
+
+def fetch_holders(db: Session, snapshot_id: int) -> list[dict]:
+    rows = db.execute(sqlt("""
+        SELECT wallet, outcome_index, amount
+        FROM polymarket_holder_snapshots
+        WHERE snapshot_id = :sid
+    """), {"sid": snapshot_id}).fetchall()
+    return [
+        {"wallet": r[0], "outcome_index": r[1], "amount": float(r[2])}
+        for r in rows
+    ]
+
+
+def fetch_trader_stats(db: Session, wallets: list[str]) -> dict:
+    if not wallets:
+        return {}
+    rows = db.execute(sqlt("""
+        SELECT wallet, pnl, vol, rank, verified_badge
+        FROM polymarket_trader_stats
+        WHERE wallet = ANY(:w)
+    """), {"w": wallets}).fetchall()
+    return {
+        r[0]: {
+            "pnl": float(r[1]) if r[1] else None,
+            "vol": float(r[2]) if r[2] else None,
+            "rank": r[3],
+            "verified_badge": bool(r[4]),
+        }
+        for r in rows
+    }
+
+
+def fetch_btc_klines(db: Session, end_time: datetime):
+    import pandas as pd
+    rows = db.execute(sqlt("""
+        SELECT timestamp, close, volume FROM raw_klines
+        WHERE symbol='BTCUSDT' AND interval='5m'
+          AND timestamp <= :t
+        ORDER BY timestamp DESC LIMIT 20
+    """), {"t": end_time}).fetchall()
+    if not rows:
+        return pd.DataFrame(columns=["timestamp", "close", "volume"])
+    df = pd.DataFrame(rows, columns=["timestamp", "close", "volume"])
+    return df.sort_values("timestamp").reset_index(drop=True)
+
+
+def try_clob_price(condition_id: str) -> float | None:
+    """Attempt to get best_ask from Polymarket CLOB orderbook."""
+    try:
+        import json
+        import urllib.request
+        url = f"https://clob.polymarket.com/book?token_id={condition_id}"
+        req = urllib.request.Request(
+            url, headers={"User-Agent": "automarket/1.0"},
+        )
+        with urllib.request.urlopen(req, timeout=3) as r:
+            data = json.loads(r.read())
+        asks = data.get("asks", [])
+        if asks:
+            return float(min(asks, key=lambda x: float(x["price"]))["price"])
+    except Exception:
+        pass
+    return None
+
+
+def compute_features(
+    market: dict, holders: list[dict], trader_stats: dict, klines,
+) -> np.ndarray | None:
+    """Compute clean feature vector for a market."""
+    if len(holders) < 2:
+        return None
+    feats: dict = {}
+    feats.update(compute_holder_features(holders, trader_stats))
+    feats.update(compute_market_features(
+        market["up_price"], market["down_price"], market["volume"],
+    ))
+    feats.update(compute_btc_context_features(klines, market["snapshot_time"]))
+    feats.update(compute_temporal_features_5m(market["snapshot_time"]))
+    feats.update({
+        "sm5_price_momentum": 0.0,
+        "sm5_conviction_change": 0.0,
+        "sm5_holder_velocity": 0.0,
+    })
+    row = [feats.get(f, 0.0) or 0.0 for f in CLEAN_FEATURES]
+    return np.array([row])
+
+
+def compute_bet(
+    model_prob: float,
+    entry_price: float,
+    volume: float,
+    bankroll: float,
+    *,
+    edge_threshold: float = 0.04,
+    kelly_fraction: float = 0.25,
+    max_position_pct: float = 0.08,
+    max_bet_hard: float = 50.0,
+    min_bet: float = 1.0,
+    max_vol_fraction: float = 0.15,
+    impact_thresh: float = 0.10,
+    impact_spread: float = 0.015,
+) -> tuple | None:
+    """Calculate bet size with realistic constraints. Returns None if no bet."""
+    if model_prob > 0.5:
+        direction, prob, price = "up", model_prob, entry_price
+    else:
+        direction, prob, price = "down", 1 - model_prob, 1 - entry_price
+
+    if price <= 0 or price >= 1:
+        return None
+
+    payout = (1.0 / price) - 1
+    edge = prob * payout - (1 - prob)
+    if edge < edge_threshold:
+        return None
+
+    kelly = max(0, (prob - (1 - prob) / payout) / payout) * kelly_fraction
+    kelly = min(kelly, max_position_pct)
+    bet = bankroll * kelly
+
+    if volume > 0:
+        bet = min(bet, volume * max_vol_fraction)
+
+    bet = min(bet, max_bet_hard)
+    if bet < min_bet:
+        return None
+
+    actual_price = price
+    if volume > 0 and bet > volume * impact_thresh:
+        actual_price = min(price + impact_spread, 0.99)
+
+    return direction, actual_price, edge, bet
