@@ -6,6 +6,16 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-03-14
 
+### feat: Sprint 5.2 — Order Lifecycle (live_trades, order_tracker, risk_manager)
+
+- Created `LiveTrade` model in `src/data/db/models.py` with 21 columns (id, condition_id, series_id, order_id, direction, model fields, fill tracking, status, outcome, pnl, is_dry_run, timestamps)
+- Alembic migration `live_trading_001` — creates `live_trades` table in PostgreSQL
+- Fixed broken Alembic revision chain (smart_money_001 referenced missing base revision)
+- Created `src/trading/order_tracker.py` — 7 functions: insert_live_trade, update_fill_status, settle_live_trade, get_open_trades, get_unsettled_trades, get_daily_pnl, get_total_pnl
+- Created `src/trading/risk_manager.py` — RiskManager class with can_place_trade, get_exposure_summary, trigger_circuit_breaker (reads limits from env vars)
+- 25 unit tests (15 order_tracker + 10 risk_manager) using SQLite in-memory — all passing
+- Full suite: 363 passed (1 pre-existing file-size failure)
+
 ### feat: Sprint 5.1 — CLOB Integration (Polymarket trading infra)
 
 - Added `py-clob-client` dependency to pyproject.toml

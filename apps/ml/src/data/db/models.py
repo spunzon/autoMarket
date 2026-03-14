@@ -214,6 +214,32 @@ class PaperTrade(Base):
     )
 
 
+class LiveTrade(Base):
+    __tablename__ = "live_trades"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    condition_id = Column(String, nullable=False, index=True)
+    series_id = Column(String, nullable=False)
+    order_id = Column(String, nullable=False, unique=True)
+    direction = Column(String(4), nullable=False)  # "up" or "down"
+    model_name = Column(String, nullable=False)
+    model_version = Column(Integer, nullable=False)
+    model_prob = Column(Float, nullable=False)
+    edge = Column(Float, nullable=False)
+    entry_price = Column(Float, nullable=False)
+    requested_size = Column(Float, nullable=False)
+    filled_size = Column(Float, nullable=True)
+    avg_fill_price = Column(Float, nullable=True)
+    status = Column(String(20), nullable=False, default="pending")
+    market_end_date = Column(DateTime(timezone=True), nullable=False)
+    outcome = Column(Integer, nullable=True)
+    pnl = Column(Float, nullable=True)
+    fee_paid = Column(Float, nullable=True)
+    is_dry_run = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    settled_at = Column(DateTime(timezone=True), nullable=True)
+
+
 class DataHealth(Base):
     __tablename__ = "data_health"
 

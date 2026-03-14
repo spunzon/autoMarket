@@ -335,3 +335,14 @@ Cualquiera de estos triggeriza el circuit breaker y notifica por Telegram inmedi
 - Rebuilt Docker image — py-clob-client imports verified
 - 14 unit tests in tests/test_clob_client.py — all passing (wallet config, key derivation, mocked CLOB operations)
 - Full test suite: 338 passed, 1 pre-existing failure (file size on realistic_paper_trading_tick.py)
+
+### 2026-03-14 — Sprint 5.2 Order Lifecycle ✅
+
+- Created `LiveTrade` model in models.py — 21 columns covering full order lifecycle (UUID PK, order_id UNIQUE, status enum, fill tracking, settlement, is_dry_run flag)
+- Alembic migration `live_trading_001` (revises paper_trading_001) — table verified in PostgreSQL with all columns
+- Fixed broken Alembic revision chain: smart_money_001 referenced missing `f643e956a081`, changed to `None` as base
+- Stamped DB from smart_money_002 → paper_trading_001 (table already existed), then upgraded to live_trading_001
+- Created `src/trading/order_tracker.py` — 7 functions: insert_live_trade, update_fill_status, settle_live_trade, get_open_trades, get_unsettled_trades, get_daily_pnl (real trades only), get_total_pnl (real trades only)
+- Created `src/trading/risk_manager.py` — RiskManager reads 4 env vars (ENABLED, DAILY_LIMIT, MAX_OPEN_TRADES, MAX_BET), can_place_trade checks all constraints, trigger_circuit_breaker sets in-memory flag
+- 15 order_tracker tests + 10 risk_manager tests = 25 new tests, all passing (SQLite in-memory)
+- Full suite: 363 passed, 1 pre-existing failure (file size), 1 skipped
