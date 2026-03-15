@@ -52,11 +52,14 @@ def _build_client():
     api_key = os.environ.get("POLYMARKET_API_KEY", "").strip()
     api_secret = os.environ.get("POLYMARKET_API_SECRET", "").strip()
     passphrase = os.environ.get("POLYMARKET_API_PASSPHRASE", "").strip()
+    funder = os.environ.get("POLYMARKET_FUNDER_ADDRESS", "").strip()
 
     client = ClobClient(
         CLOB_HOST,
         key=f"0x{signer.key.hex()}",
         chain_id=POLYGON_CHAIN_ID,
+        signature_type=2,           # GNOSIS_SAFE proxy wallet (most common)
+        funder=funder if funder else None,
     )
 
     if api_key and api_secret and passphrase:
@@ -162,12 +165,13 @@ def place_order(
     order_side = BUY if side.upper() == "BUY" else SELL
 
     try:
-        order_args = {
-            "token_id": token_id,
-            "price": price,
-            "size": size,
-            "side": order_side,
-        }
+        from py_clob_client.clob_types import OrderArgs
+        order_args = OrderArgs(
+            token_id=token_id,
+            price=price,
+            size=size,
+            side=order_side,
+        )
         signed_order = client.create_order(order_args)
         resp = _retry_on_rate_limit(client.post_order, signed_order)
     except (InsufficientFundsError, RateLimitError):

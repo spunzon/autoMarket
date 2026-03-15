@@ -40,13 +40,14 @@ from src.workers.trading_helpers import (
     fetch_btc_klines,
     fetch_holders,
     fetch_trader_stats,
+    get_outcome_token_ids,
     try_clob_price,
 )
 
 log = logging.getLogger(__name__)
 
 MODEL_NAME = "sm5_logreg_clean"
-MAX_BET_HARD = 25.0  # Conservative for live pilot
+MAX_BET_HARD = float(os.getenv("LIVE_TRADING_MAX_BET_USD", "25"))
 FEE_PCT = 0.02
 STARTING_BANKROLL = 1_000.0
 
@@ -155,9 +156,7 @@ def _place_trades(
     placed = 0
     for market in markets:
         cid = market["condition_id"]
-        # Dedup: skip if paper or live trade already exists
-        if trade_exists(db, cid, MODEL_NAME):
-            continue
+        # Dedup: skip if live trade already exists for this market
         existing = db.execute(sqlt(
             "SELECT 1 FROM live_trades WHERE condition_id=:cid AND model_name=:m LIMIT 1"
         ), {"cid": cid, "m": MODEL_NAME}).fetchone()
@@ -195,11 +194,20 @@ def _place_trades(
             if not can_bet:
                 log.info("[live_tick] Skip %s: %s", cid[:8], bet_reason)
                 continue
+            # Get correct outcome token ID for CLOB
+            token_ids = get_outcome_token_ids(cid)
+            if token_ids is None:
+                log.warning("[live_tick] Could not get token IDs for %s, skipping", cid[:8])
+                continue
+            up_token_id, down_token_id = token_ids
+            trade_token_id = up_token_id if direction == "up" else down_token_id
             try:
                 from src.trading import clob_client
-                order_id = clob_client.place_order(cid, "BUY", actual_price, bet_size)
-            except Exception:
-                log.exception("[live_tick] CLOB order failed for %s", cid[:8])
+                order_id = clob_client.place_order(trade_token_id, "BUY", actual_price, bet_size)
+                log.info("[live_tick] Order placed: %s %s p=%.3f bet=$%.2f edge=%.3f",
+                         cid[:8], direction, actual_price, bet_size, edge)
+            except Exception as e:
+                log.exception("[live_tick] CLOB order failed for %s: %s", cid[:8], e)
                 continue
         else:
             log.info(

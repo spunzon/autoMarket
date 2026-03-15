@@ -30,6 +30,7 @@ dependencies = [
     "pytrends>=4.9",
     # Trading (Polymarket CLOB)
     "py-clob-client>=0.0.1",
+    "web3>=6.0.0",
 ]
 
 [project.optional-dependencies]

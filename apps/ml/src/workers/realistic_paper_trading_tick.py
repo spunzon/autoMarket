@@ -50,8 +50,8 @@ IMPACT_THRESH      = 0.10        # market impact si bet > 10% vol
 IMPACT_SPREAD      = 0.015       # penalización precio +1.5%
 FEE_PCT            = 0.02        # 2% sobre ganancias
 STARTING_BANKROLL  = 1_000.0
-WINDOW_MIN_MIN     = 8           # mercados que cierran en mín 8 min
-WINDOW_MAX_MIN     = 13          # y máximo 13 min
+WINDOW_MIN_MIN     = 6           # mercados que cierran en mín 6 min
+WINDOW_MAX_MIN     = 14          # y máximo 14 min
 
 # Features excluidas (leakage de PnL temporal)
 EXCLUDED = {

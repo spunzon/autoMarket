@@ -27,8 +27,26 @@ EXCLUDED = {
 CLEAN_FEATURES = [f for f in FEATURE_NAMES if f not in EXCLUDED]
 
 
+def get_outcome_token_ids(condition_id: str) -> tuple[str, str] | None:
+    """Fetch (up_token_id, down_token_id) from CLOB API for a condition_id."""
+    import requests as _req
+    try:
+        url = f"https://clob.polymarket.com/markets/{condition_id}"
+        r = _req.get(url, timeout=5)
+        r.raise_for_status()
+        data = r.json()
+        tokens = data.get("tokens", [])
+        up_token = next((t["token_id"] for t in tokens if t.get("outcome", "").lower() == "up"), None)
+        down_token = next((t["token_id"] for t in tokens if t.get("outcome", "").lower() == "down"), None)
+        if up_token and down_token:
+            return str(up_token), str(down_token)
+    except Exception as e:
+        log.warning("Could not fetch token IDs for %s: %s", condition_id[:12], e)
+    return None
+
+
 def fetch_active_markets(
-    db: Session, window_min: int = 8, window_max: int = 13,
+    db: Session, window_min: int = 6, window_max: int = 14,
 ) -> list[dict]:
     """Markets closing in window_min - window_max minutes."""
     now = datetime.now(UTC)
@@ -147,7 +165,7 @@ def compute_bet(
     kelly_fraction: float = 0.25,
     max_position_pct: float = 0.08,
     max_bet_hard: float = 50.0,
-    min_bet: float = 1.0,
+    min_bet: float = 0.50,
     max_vol_fraction: float = 0.15,
     impact_thresh: float = 0.10,
     impact_spread: float = 0.015,
