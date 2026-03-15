@@ -54,18 +54,23 @@ async def collect_new_data(
     """
     global _last_deribit_fetch
 
-    # -- Perp Klines (BTCUSDT_PERP, 5m + 1h) ----------------------------
+    # -- Perp Klines (BTCUSDT_PERP, 5m + 15m + 1h + 4h) -----------------
     for interval, label, health_src in [
         ("5m", "BTC PERP klines 5m", "btc_perp_klines_5m"),
         ("15m", "BTC PERP klines 15m", "btc_perp_klines_15m"),
         ("1h", "BTC PERP klines 1h", "btc_perp_klines_1h"),
+        ("4h", "BTC PERP klines 4h", "btc_perp_klines_4h"),
     ]:
         try:
             perp_start = (
                 start
                 if interval == "5m"
                 else (
-                    now - timedelta(minutes=30) if interval == "15m" else now - timedelta(hours=2)
+                    now - timedelta(minutes=30)
+                    if interval == "15m"
+                    else now - timedelta(hours=8)
+                    if interval == "4h"
+                    else now - timedelta(hours=2)
                 )
             )
             perp_klines = await btc_collector.fetch_perp_klines(

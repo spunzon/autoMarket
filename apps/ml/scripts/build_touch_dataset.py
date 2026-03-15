@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Build BTC touch market dataset — series 10016 (Bitcoin Hit Price Monthly).
 
-Fetches resolved markets from Gamma API, computes BS touch probabilities,
-saves to btc_touch_markets table, and prints analysis report.
+Fetches resolved + active markets from Gamma API, computes enriched features
+(BS prob with drift, vol regime, BTC momentum, Deribit IV), saves to
+btc_touch_markets table, and prints analysis report.
 """
 
 from __future__ import annotations
@@ -18,9 +19,10 @@ from scipy.stats import spearmanr
 from sqlalchemy import select, text
 
 from src.data.collectors.touch_markets import TouchMarketCollector
+from src.data.db.models import RawDeribitOptions, RawKline
 from src.data.db.models_touch import BtcTouchMarket
 from src.data.db.session import SessionLocal
-from src.features.touch_model import bs_touch_probability, get_btc_context
+from src.features.touch_model import bs_touch_probability, compute_volatility
 
 logging.basicConfig(
     level=logging.INFO,
@@ -29,8 +31,82 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+def _get_btc_context_enriched(session, snapshot_time: datetime) -> dict:
+    """Get BTC price, vol, returns, and Deribit IV at snapshot_time.
+
+    Uses raw_klines 1h for price/vol/returns.
+    Uses raw_deribit_options for ATM IV (nearest before snapshot).
+    """
+    lookback = snapshot_time - timedelta(days=35)
+    stmt = (
+        select(RawKline.timestamp, RawKline.close)
+        .where(
+            RawKline.symbol == "BTCUSDT",
+            RawKline.interval == "1h",
+            RawKline.timestamp >= lookback,
+            RawKline.timestamp <= snapshot_time,
+        )
+        .order_by(RawKline.timestamp.asc())
+    )
+    rows = session.execute(stmt).all()
+
+    none_ctx = {
+        "btc_price": None,
+        "vol_24h": None,
+        "vol_7d": None,
+        "vol_30d": None,
+        "btc_return_7d": None,
+        "btc_return_30d": None,
+        "deribit_iv": None,
+    }
+    if not rows:
+        return none_ctx
+
+    closes = [float(r.close) for r in rows]
+    btc_price = closes[-1]
+
+    vol_24h = compute_volatility(closes, 24)
+    vol_7d = compute_volatility(closes, 168)
+    vol_30d = compute_volatility(closes, 720)
+
+    # BTC returns
+    btc_return_7d = None
+    if len(closes) > 168:
+        price_7d_ago = closes[-(168 + 1)]
+        if price_7d_ago > 0:
+            btc_return_7d = (btc_price - price_7d_ago) / price_7d_ago
+
+    btc_return_30d = None
+    if len(closes) > 720:
+        price_30d_ago = closes[-(720 + 1)]
+        if price_30d_ago > 0:
+            btc_return_30d = (btc_price - price_30d_ago) / price_30d_ago
+
+    # Deribit IV at snapshot
+    deribit_iv = None
+    deribit_stmt = (
+        select(RawDeribitOptions.atm_iv)
+        .where(RawDeribitOptions.timestamp <= snapshot_time)
+        .order_by(RawDeribitOptions.timestamp.desc())
+        .limit(1)
+    )
+    deribit_row = session.execute(deribit_stmt).scalar_one_or_none()
+    if deribit_row is not None:
+        deribit_iv = float(deribit_row)
+
+    return {
+        "btc_price": btc_price,
+        "vol_24h": vol_24h,
+        "vol_7d": vol_7d,
+        "vol_30d": vol_30d,
+        "btc_return_7d": btc_return_7d,
+        "btc_return_30d": btc_return_30d,
+        "deribit_iv": deribit_iv,
+    }
+
+
 def _build_record(mkt: dict, session) -> dict | None:
-    """Build a single btc_touch_markets record from a Gamma API market."""
+    """Build a single enriched btc_touch_markets record."""
     end_date_str = mkt["end_date"]
     try:
         end_date = datetime.fromisoformat(end_date_str.replace("Z", "+00:00"))
@@ -42,8 +118,9 @@ def _build_record(mkt: dict, session) -> dict | None:
         with contextlib.suppress(ValueError, AttributeError):
             creation_date = datetime.fromisoformat(mkt["creation_date"].replace("Z", "+00:00"))
 
+    # Snapshot at market creation (startDate), NOT endDate
     snapshot_time = creation_date or (end_date - timedelta(days=30))
-    ctx = get_btc_context(session, snapshot_time)
+    ctx = _get_btc_context_enriched(session, snapshot_time)
     btc_price = ctx["btc_price"]
     if btc_price is None:
         return None
@@ -52,15 +129,36 @@ def _build_record(mkt: dict, session) -> dict | None:
     distance_pct = (target_price - btc_price) / btc_price
     days_remaining = max((end_date - snapshot_time).total_seconds() / 86400, 1.0)
     t_years = days_remaining / 365.0
+    is_upside = 1 if target_price > btc_price else 0
 
-    vol = ctx["vol_7d"] or ctx["vol_24h"] or ctx["vol_30d"]
+    vol_7d = ctx["vol_7d"]
+    vol_30d = ctx["vol_30d"]
+    vol = vol_7d or ctx["vol_24h"] or vol_30d
+
+    # BS probability without drift (mu=0)
     bs_nodrift = bs_touch_probability(btc_price, target_price, t_years, vol) if vol else None
+
+    # BS probability WITH drift (mu from 30d return)
+    btc_return_7d = ctx["btc_return_7d"]
+    btc_return_30d = ctx["btc_return_30d"]
+    bs_withdrift = None
+    if vol and btc_return_30d is not None:
+        mu = btc_return_30d / 30 * 365  # annualized drift
+        bs_withdrift = bs_touch_probability(btc_price, target_price, t_years, vol, mu=mu)
+
+    # Derived features
+    vol_ratio = (vol_7d / vol_30d) if vol_7d and vol_30d and vol_30d > 0 else None
+    momentum = None
+    if btc_return_7d is not None:
+        sign = 1.0 if distance_pct > 0 else -1.0
+        momentum = sign * btc_return_7d
+
     market_price = mkt.get("market_price")
     bs_edge = (bs_nodrift - market_price) if bs_nodrift and market_price else None
 
     return {
         "condition_id": mkt["condition_id"],
-        "market_title": mkt["title"],
+        "market_title": mkt.get("market_title", mkt.get("title", "")),
         "end_date": end_date,
         "target_price": target_price,
         "creation_date": creation_date,
@@ -69,21 +167,30 @@ def _build_record(mkt: dict, session) -> dict | None:
         "market_price_at_snapshot": market_price,
         "btc_price_at_snapshot": btc_price,
         "btc_vol_24h": ctx["vol_24h"],
-        "btc_vol_7d": ctx["vol_7d"],
-        "btc_vol_30d": ctx["vol_30d"],
+        "btc_vol_7d": vol_7d,
+        "btc_vol_30d": vol_30d,
         "distance_pct": distance_pct,
         "abs_distance_pct": abs(distance_pct),
         "days_remaining": days_remaining,
         "bs_prob_nodrift": bs_nodrift,
-        "bs_prob_withdrift": bs_nodrift,  # same (mu=0 for both)
+        "bs_prob_withdrift": bs_withdrift or bs_nodrift,
         "bs_edge": bs_edge,
+        # New enriched columns
+        "btc_return_7d": btc_return_7d,
+        "btc_return_30d": btc_return_30d,
+        "btc_momentum_toward_target": momentum,
+        "is_upside_touch": bool(is_upside),
+        "fraction_elapsed": 0.0,  # always 0 at creation
+        "vol_ratio": vol_ratio,
+        "deribit_iv_at_snapshot": ctx["deribit_iv"],
+        "bs_prob_withdrift_adjusted": bs_withdrift,
     }
 
 
 def _print_report(records: list[dict]) -> None:
     """Print analysis report to stdout."""
     print("\n" + "=" * 60)
-    print("BTC TOUCH MARKET ANALYSIS — Series 10016")
+    print("BTC TOUCH MARKET ANALYSIS — Series 10016 (Enriched)")
     print("=" * 60)
 
     resolved = [r for r in records if r["resolved"]]
@@ -109,7 +216,16 @@ def _print_report(records: list[dict]) -> None:
             [r["bs_prob_nodrift"] for r in with_bs],
             [r["outcome"] for r in with_bs],
         )
-        print(f"\nBS prob vs outcome: rho={rho:.4f}, p={pval:.4f}")
+        print(f"\nBS prob (no drift) vs outcome: rho={rho:.4f}, p={pval:.4f}")
+
+        # BS with drift correlation
+        with_drift = [r for r in with_bs if r.get("bs_prob_withdrift_adjusted")]
+        if with_drift:
+            rho_d, pval_d = spearmanr(
+                [r["bs_prob_withdrift_adjusted"] for r in with_drift],
+                [r["outcome"] for r in with_drift],
+            )
+            print(f"BS prob (w/ drift) vs outcome: rho={rho_d:.4f}, p={pval_d:.4f}")
 
         print("\nCalibration:")
         print(f"  {'Bucket':<12} {'n':>5} {'Actual':>7} {'BS':>7}")
@@ -139,6 +255,19 @@ def _print_report(records: list[dict]) -> None:
         if group:
             tr = np.mean([r["outcome"] for r in group])
             print(f"  {label}: n={len(group)}, touch_rate={tr:.3f}")
+
+    # Feature coverage
+    print("\nFeature coverage:")
+    for feat in [
+        "btc_return_7d",
+        "btc_return_30d",
+        "vol_ratio",
+        "btc_momentum_toward_target",
+        "deribit_iv_at_snapshot",
+        "bs_prob_withdrift_adjusted",
+    ]:
+        n = sum(1 for r in with_bs if r.get(feat) is not None)
+        print(f"  {feat}: {n}/{len(with_bs)} ({n / len(with_bs):.0%})")
 
     # Active markets
     active = [r for r in records if not r["resolved"]]

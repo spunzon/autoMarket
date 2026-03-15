@@ -30,6 +30,14 @@ class BtcTouchMarket(Base):
     bs_prob_nodrift = Column(Float)
     bs_prob_withdrift = Column(Float)
     bs_edge = Column(Float)
+    btc_return_7d = Column(Float)
+    btc_return_30d = Column(Float)
+    btc_momentum_toward_target = Column(Float)
+    is_upside_touch = Column(Integer)
+    fraction_elapsed = Column(Float)
+    vol_ratio = Column(Float)
+    deribit_iv_at_snapshot = Column(Float)
+    bs_prob_withdrift_adjusted = Column(Float)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (
         Index("idx_btc_touch_end_date", "end_date"),

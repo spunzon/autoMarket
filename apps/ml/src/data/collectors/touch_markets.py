@@ -97,9 +97,8 @@ class TouchMarketCollector:
                 break
 
             for event in events:
-                parsed = self._parse_event(event, resolved=True)
-                if parsed:
-                    all_markets.append(parsed)
+                parsed_list = self._parse_event_all_markets(event, resolved=True)
+                all_markets.extend(parsed_list)
 
             logger.info(
                 "Fetched page offset=%d, got %d events, total=%d markets",
@@ -119,10 +118,74 @@ class TouchMarketCollector:
         events = await self._fetch_page(closed=False, limit=100)
         results: list[dict[str, Any]] = []
         for event in events:
-            parsed = self._parse_event(event, resolved=False)
+            parsed = self._parse_event_all_markets(event, resolved=False)
+            results.extend(parsed)
+        return results
+
+    def _parse_event_all_markets(self, event: dict[str, Any], resolved: bool) -> list[dict[str, Any]]:
+        """Parse ALL markets within a Gamma API event into flat dicts."""
+        results = []
+        for market in event.get("markets", []):
+            # Use market question for price, fall back to event title
+            title = market.get("question", event.get("title", ""))
+            target = parse_target_price(title)
+            if target is None:
+                continue
+            parsed = self._parse_single_market(event, market, target, resolved)
             if parsed:
                 results.append(parsed)
         return results
+
+    def _parse_single_market(
+        self,
+        event: dict[str, Any],
+        market: dict[str, Any],
+        target: float,
+        resolved: bool,
+    ) -> dict[str, Any] | None:
+        """Parse one market dict into flat structure."""
+        condition_id = market.get("conditionId", "")
+        end_date = market.get("endDate", "")
+        creation_date = market.get("createdAt", event.get("startDate", ""))
+
+        outcome: int | None = None
+        if resolved:
+            last = market.get("lastTradePrice")
+            if last is not None:
+                last_f = float(last)
+                if last_f >= 0.95:
+                    outcome = 1
+                elif last_f <= 0.05:
+                    outcome = 0
+            if outcome is None:
+                prices = _parse_json_field(market.get("outcomePrices", "[]"))
+                outcomes_list = _parse_json_field(market.get("outcomes", "[]"))
+                price_map = {n.lower(): float(p) for n, p in zip(outcomes_list, prices, strict=False)}
+                yes_price = price_map.get("yes", 0.0)
+                if yes_price > 0.9:
+                    outcome = 1
+                elif yes_price < 0.1:
+                    outcome = 0
+
+        market_price: float | None = None
+        if not resolved:
+            prices = _parse_json_field(market.get("outcomePrices", "[]"))
+            outcomes_list = _parse_json_field(market.get("outcomes", "[]"))
+            price_map = {n.lower(): float(p) for n, p in zip(outcomes_list, prices, strict=False)}
+            market_price = price_map.get("yes") or market.get("lastTradePrice")
+            if market_price:
+                market_price = float(market_price)
+
+        return {
+            "condition_id": condition_id,
+            "market_title": title if (title := market.get("question", "")) else event.get("title", ""),
+            "target_price": target,
+            "end_date": end_date,
+            "creation_date": creation_date,
+            "resolved": resolved,
+            "outcome": outcome,
+            "market_price_at_snapshot": market_price,
+        }
 
     def _parse_event(self, event: dict[str, Any], resolved: bool) -> dict[str, Any] | None:
         """Parse a Gamma API event into a flat market dict."""
@@ -150,12 +213,22 @@ class TouchMarketCollector:
                 name.lower(): float(p) for name, p in zip(outcomes_list, prices, strict=False)
             }
             # For touch markets: Yes means touched, No means didn't
-            yes_price = price_map.get("yes", 0.0)
-            if yes_price > 0.9:
-                outcome = 1  # touched
-            elif yes_price < 0.1:
-                outcome = 0  # didn't touch
-            # If ambiguous, check resolved fields
+            # Prefer lastTradePrice (most reliable for closed markets)
+            last = market.get("lastTradePrice")
+            if last is not None:
+                last_f = float(last)
+                if last_f >= 0.95:
+                    outcome = 1
+                elif last_f <= 0.05:
+                    outcome = 0
+            # Fallback: outcomePrices
+            if outcome is None:
+                yes_price = price_map.get("yes", 0.0)
+                if yes_price > 0.9:
+                    outcome = 1
+                elif yes_price < 0.1:
+                    outcome = 0
+            # Last resort: resolved field
             if outcome is None:
                 if market.get("resolved") == "Yes":
                     outcome = 1

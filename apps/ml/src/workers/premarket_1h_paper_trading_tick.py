@@ -1,8 +1,8 @@
 """Pre-market 1h paper trading tick — runs every 1 minute.
 
 Predicts BEFORE the hourly market window opens using holder positioning,
-BTC context, and temporal features (18 features). Places trades 2-15min
-before market open, when the CLOB orderbook has real prices.
+BTC context, temporal features, and optional new features (funding, L/S,
+basis, ETH/BTC). Places trades 2-15min before market open.
 
 Coexists with premarket_5m and sm5_lightgbm via distinct MODEL_NAME.
 Each model has independent bankroll and daily loss tracking.
@@ -14,6 +14,8 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 import numpy as np
+import pandas as pd
+from sqlalchemy import text
 
 from src.data.collectors.polymarket import PolymarketCollector
 from src.data.collectors.smart_money import BTC_HOURLY_SERIES_ID, SmartMoneyCollector
@@ -27,7 +29,13 @@ from src.data.db.paper_trade_queries import (
 from src.data.db.session import SessionLocal
 from src.decision.paper_trading import compute_pnl, decide_trade
 from src.decision.risk import RiskParams
-from src.features.premarket_5m import PREMARKET_FEATURE_NAMES, compute_premarket_features
+from src.features.premarket_1h import (
+    compute_basis_1h_features,
+    compute_eth_btc_features,
+    compute_funding_features,
+    compute_ls_features,
+)
+from src.features.premarket_5m import compute_premarket_features
 from src.models.gradient_boost import GradientBoostPredictor
 from src.models.registry import load_active_model
 
@@ -103,6 +111,7 @@ async def _process_market(
         if trade_exists(session, condition_id, MODEL_NAME):
             return False
 
+        # Base features (holder + market + BTC context + temporal)
         features = compute_premarket_features(
             now,
             session,
@@ -114,10 +123,14 @@ async def _process_market(
             logger.debug("premarket_1h_tick: no features for %s", condition_id)
             return False
 
-        x_input = np.array([[features[name] for name in PREMARKET_FEATURE_NAMES]])
+        # Compute new feature groups if model needs them
+        model_feats = set(model.feature_names)
+        features.update(_compute_extra_features(session, now, model_feats))
+
+        x_input = np.array([[features.get(name, 0.0) for name in model.feature_names]])
         proba = model.predict_proba(x_input)[0]
 
-        # CLOB prices only — skip if unavailable
+        # CLOB prices only
         up_token_id = market.get("up_token_id", "")
         down_token_id = market.get("down_token_id", "")
         if not (up_token_id and down_token_id):
@@ -129,13 +142,11 @@ async def _process_market(
             market_up_price = up_book["best_ask"]
             market_down_price = down_book["best_ask"]
             if market_up_price <= 0 or market_down_price <= 0:
-                logger.debug("premarket_1h_tick: no CLOB asks for %s", condition_id)
                 return False
         except Exception:
-            logger.warning("premarket_1h_tick: CLOB fetch failed for %s, skip", condition_id)
+            logger.warning("premarket_1h_tick: CLOB fetch failed for %s", condition_id)
             return False
 
-        # Risk check — isolated per model
         daily_pnl = get_daily_pnl(session, model_name=MODEL_NAME)
         total_settled = get_total_settled_pnl(session, model_name=MODEL_NAME)
         bankroll = risk_params.starting_bankroll + total_settled
@@ -148,7 +159,6 @@ async def _process_market(
             daily_pnl=daily_pnl,
             bankroll=bankroll,
         )
-
         if trade is None:
             return False
 
@@ -156,10 +166,7 @@ async def _process_market(
 
         entry = (
             session.query(ModelRegistry)
-            .filter(
-                ModelRegistry.model_name == MODEL_NAME,
-                ModelRegistry.is_active.is_(True),
-            )
+            .filter(ModelRegistry.model_name == MODEL_NAME, ModelRegistry.is_active.is_(True))
             .first()
         )
         model_version = entry.version if entry else 0
@@ -183,17 +190,72 @@ async def _process_market(
             },
         )
         logger.info(
-            "premarket_1h_tick: placed %s on %s (edge=%.4f, size=%.2f, up=%.3f, down=%.3f)",
+            "premarket_1h_tick: placed %s on %s (edge=%.4f, size=%.2f)",
             trade["direction"],
             condition_id,
             trade["edge"],
             trade["bet_size"],
-            market_up_price,
-            market_down_price,
         )
         return True
     finally:
         session.close()
+
+
+def _compute_extra_features(session, now: datetime, model_feats: set[str]) -> dict[str, float]:
+    """Compute new 1h features only if the active model uses them."""
+    extra: dict[str, float | None] = {}
+    p = "p1h_"
+
+    if any(f.startswith(f"{p}funding") for f in model_feats):
+        rows = session.execute(
+            text(
+                "SELECT timestamp, funding_rate FROM raw_funding "
+                "WHERE symbol='BTCUSDT' AND timestamp <= :t "
+                "ORDER BY timestamp DESC LIMIT 50"
+            ),
+            {"t": now},
+        ).fetchall()
+        df = pd.DataFrame(rows[::-1], columns=["timestamp", "funding_rate"]) if rows else None
+        extra.update(compute_funding_features(df, now))
+
+    if any(f.startswith(f"{p}ls") for f in model_feats):
+        rows = session.execute(
+            text(
+                "SELECT timestamp, ls_ratio as long_short_ratio FROM raw_long_short "
+                "WHERE symbol='BTCUSDT' AND source='top_account' AND timestamp <= :t "
+                "ORDER BY timestamp DESC LIMIT 50"
+            ),
+            {"t": now},
+        ).fetchall()
+        df = pd.DataFrame(rows[::-1], columns=["timestamp", "long_short_ratio"]) if rows else None
+        extra.update(compute_ls_features(df, now))
+
+    if any(f.startswith(f"{p}btc_basis") or f.startswith(f"{p}btc_funding") for f in model_feats):
+        spot = _load_recent_1h("BTCUSDT", session, now)
+        perp = _load_recent_1h("BTCUSDT_PERP", session, now)
+        extra.update(compute_basis_1h_features(spot, perp, now))
+
+    if any(f.startswith(f"{p}eth_btc") for f in model_feats):
+        spot = _load_recent_1h("BTCUSDT", session, now)
+        eth = _load_recent_1h("ETHUSDT", session, now)
+        extra.update(compute_eth_btc_features(spot, eth, now))
+
+    return {k: v or 0.0 for k, v in extra.items()}
+
+
+def _load_recent_1h(symbol: str, session, now: datetime) -> pd.DataFrame:
+    """Load last 30 1h klines for a symbol."""
+    rows = session.execute(
+        text(
+            "SELECT timestamp, close, volume FROM raw_klines "
+            "WHERE symbol=:s AND interval='1h' AND timestamp <= :t "
+            "ORDER BY timestamp DESC LIMIT 30"
+        ),
+        {"s": symbol, "t": now},
+    ).fetchall()
+    if not rows:
+        return pd.DataFrame(columns=["timestamp", "close", "volume"])
+    return pd.DataFrame(rows[::-1], columns=["timestamp", "close", "volume"])
 
 
 async def _settle_trades(collector: SmartMoneyCollector) -> None:

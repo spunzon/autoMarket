@@ -1,220 +1,171 @@
-# Task: Build Hypothesis Automation System (Phase 1)
+# Task: BTC Touch Market Prediction Model — Full Feature Engineering
 
 ## Context
-We need a system that automatically generates and validates ML hypotheses for predicting Polymarket BTC 5m outcomes. Currently done manually (18 experiments in weeks). Goal: automate the tedious parts while maintaining strict quality.
+Series 10016 "Bitcoin Hit Price Monthly" — "Will BTC touch price $X by end of month?"
+- 252 historical resolved markets available
+- 84.9% touch rate (214 Yes, 38 No)
+- Current BS model: rho=-0.108, p=0.087 — too weak
+- Goal: build a model with AUC > 0.60 using richer features
 
-## Design
+## Files to read first
+- apps/ml/scripts/build_touch_dataset.py (existing touch data builder)
+- apps/ml/src/data/db/models.py (BtcTouchMarket table schema)
+- apps/ml/src/features/ (patterns to follow)
+- docs/audit/training_pipeline_audit_2026-03-15.md (leakage audit checklist)
 
-The system has 3 components:
+## Step 1: Enrich the BtcTouchMarket table
 
-### Component 1: HypothesisScanner
-Script: `apps/ml/scripts/scan_hypotheses.py`
+Add columns via Alembic migration:
+- btc_return_7d: BTC return over last 7 days at snapshot time (is BTC trending?)
+- btc_return_30d: BTC return over last 30 days
+- btc_momentum_toward_target: sign(dist) * btc_return_7d (positive = trending toward target)
+- is_upside_touch: 1 if K > S (target above current), 0 if K < S (downside dip market)
+- days_remaining: float (end_date - start_date).days
+- fraction_elapsed: 0.0 at creation (always, since we predict at market open)
+- vol_ratio: btc_vol_7d / btc_vol_30d (is vol expanding or contracting?)
+- deribit_iv_at_snapshot: ATM IV from raw_deribit_options at snapshot time (if available, else NULL)
+- market_price_at_snapshot: Polymarket Yes price at time of our prediction
+- bs_prob_withdrift_adjusted: BS touch prob using btc_return_30d/365 as drift estimate
 
-Scans ALL available data tables statistically against the outcome:
-- For each numeric column in: raw_klines, raw_orderbook, raw_deribit_options, raw_long_short, raw_open_interest, raw_funding
-- Compute: Spearman correlation with outcome (via join to polymarket_market_snapshots)
-- Compute: Mutual information
-- Compute: p-value (Fisher z-transform for correlations)
-- Filter: |ρ| > 0.03 AND p < 0.05 AND data has ≥200 rows overlapping with outcomes
-- Output: ranked list of candidate signals
+## Step 2: Rebuild the dataset
 
-The scan logic:
-1. Load all outcomes from polymarket_market_snapshots (outcome IS NOT NULL, series_id=10684)
-2. For each market's snapshot_time, find the corresponding value in each data table (±5 min window)
-3. Build (signal_value, outcome) pairs
-4. Compute stats
-5. Generate hypothesis if it passes filters
+Rewrite apps/ml/scripts/build_touch_dataset.py to:
 
-Also scan cross-features (e.g., perp_close - spot_close as basis, already done in EXP-018).
+1. Fetch all resolved markets from Gamma API (series 10016, closed=True)
+   Use pagination: offset 0,100,200,... until empty
+   For each market: parse target price from question using regex \$([0-9,]+)
+   Infer outcome: lastTradePrice >= 0.95 → Yes (1), <= 0.05 → No (0)
 
-### Component 2: HypothesisValidator
-Logic inside `scan_hypotheses.py` — validates each candidate:
+2. For each market, using raw_klines (BTCUSDT 1h, now with data from 2024-01-05):
+   - S = BTC close at startDate (nearest 1h candle)
+   - vol_7d = annualized std of 7*24 hourly log-returns before startDate
+   - vol_30d = annualized std of 30*24 hourly log-returns before startDate
+   - btc_return_7d = (S - price_7d_ago) / price_7d_ago
+   - btc_return_30d = (S - price_30d_ago) / price_30d_ago
+   - vol_ratio = vol_7d / vol_30d
+
+3. Compute BS probability WITH drift:
+   mu = btc_return_30d / 30 * 365 (annualized drift from last 30 days)
+   Use full barrier formula with drift:
+   ```python
+   def bs_touch_with_drift(S, K, T, sigma, mu):
+       h = np.log(K / S)
+       # Reflection principle with drift
+       d1 = (-h + mu * T) / (sigma * np.sqrt(T))
+       d2 = (-h - mu * T) / (sigma * np.sqrt(T))
+       p = norm.cdf(d1) + np.exp(2 * mu * h / sigma**2) * norm.cdf(d2)
+       return np.clip(p, 0, 1)
+   ```
+
+4. Join with raw_deribit_options (if any data available at startDate):
+   SELECT atm_iv FROM raw_deribit_options WHERE timestamp <= startDate ORDER BY timestamp DESC LIMIT 1
+
+5. Market price at snapshot:
+   For historical markets: try to get from raw_polymarket or use lastTradePrice from event data
+   For now: use None/NULL if not available (will be filled for active markets going forward)
+
+6. Upsert all computed data into btc_touch_markets table
+
+## Step 3: Feature matrix for training
+
+Create: apps/ml/src/features/touch_market_features.py
 
 ```python
-class HypothesisCandidate:
-    signal_name: str
-    source_table: str
-    source_column: str
-    formula: str  # e.g. "imbalance_1pct" or "perp_close - spot_close"
-    correlation: float
-    p_value: float
-    n_samples: int
-    data_available_since: datetime
-    theoretical_basis: str  # auto-generated from signal name
-    leakage_risk: str  # "LOW" / "MEDIUM" / "HIGH" — based on timing analysis
-    status: str  # "approved"/"waiting_data"/"rejected"
-    rejection_reason: str | None
-    ready_date: datetime | None  # when enough data available
+TOUCH_FEATURE_NAMES = [
+    'abs_distance_pct',       # How far is target from current price
+    'is_upside_touch',        # 1=touching up (bullish), 0=touching down (bearish)
+    'days_remaining',         # Market duration (days)
+    'vol_7d',                 # Short-term realized vol
+    'vol_30d',                # Long-term realized vol  
+    'vol_ratio',              # vol_7d/vol_30d (vol regime)
+    'btc_return_7d',          # Recent BTC trend
+    'btc_return_30d',         # Medium-term BTC trend
+    'btc_momentum_toward_target',  # Is BTC heading toward the target?
+    'bs_prob_nodrift',        # Black-Scholes touch prob (no drift)
+    'bs_prob_withdrift',      # Black-Scholes touch prob (with 30d drift)
+    'bs_drift_adjustment',    # bs_withdrift - bs_nodrift (drift impact)
+    # Optional: 'deribit_iv' if coverage > 80%
+]
 ```
 
-Quality gates (ALL must pass for status="approved"):
-- n_samples >= 500
-- |correlation| > 0.03
-- p_value < 0.05
-- leakage_risk != "HIGH"
-- Not already in existing experiments (check MEMORY.md/experiment list)
+## Step 4: Train model
 
-### Component 3: HypothesisQueue
-File: `docs/hypotheses/queue.json`
-
-Updated by `scan_hypotheses.py` each run. Contains all candidates with evidence.
-
-Also create: `docs/hypotheses/EXPERIMENTS.md` — a running log of all experiments with results.
-Populate it from MEMORY.md experiment table + new candidates.
-
-## What to build
-
-### File 1: `apps/ml/scripts/scan_hypotheses.py`
-
-```
-Usage: docker compose exec ml-api python scripts/scan_hypotheses.py [--tables all] [--min-corr 0.03]
-
-Output:
-- Prints ranked table of candidates to stdout
-- Writes/updates docs/hypotheses/queue.json
-- Writes scan report to docs/hypotheses/scan_YYYY-MM-DD.md
-```
-
-Key implementation notes:
-- Use pandas + scipy.stats.spearmanr for correlation + p-value
-- Join signals to outcomes using merge_asof (tolerance=5 minutes)
-- For raw_orderbook: use imbalance_05pct, imbalance_1pct, imbalance_2pct columns
-- For raw_deribit_options: use iv_skew_25d, put_call_ratio, atm_iv columns
-- For raw_long_short: use long_short_ratio grouped by source
-- For raw_klines BTCUSDT_PERP: compute basis = (close - spot_close) / spot_close
-- Leakage check: if source table updates AFTER market close → HIGH risk; if updated at fixed intervals independent of market → LOW risk
-
-### File 2: `docs/hypotheses/queue.json`
-Generated by the script. Structure:
-```json
-{
-  "generated_at": "2026-03-15T...",
-  "scan_summary": {
-    "tables_scanned": 6,
-    "candidates_found": N,
-    "approved": N,
-    "waiting_data": N,
-    "rejected": N
-  },
-  "hypotheses": [
-    {
-      "id": "AUTO-001",
-      "title": "...",
-      "signal": "...",
-      "source_table": "...",
-      "source_column": "...",
-      "correlation": 0.XXX,
-      "p_value": 0.XXX,
-      "n_samples": NNN,
-      "theoretical_basis": "...",
-      "leakage_risk": "LOW",
-      "status": "approved",
-      "rejection_reason": null,
-      "data_available_since": "...",
-      "ready_date": null
-    }
-  ]
-}
-```
-
-### File 3: `docs/hypotheses/EXPERIMENTS.md`
-A complete experiment registry. Pre-populate with all past experiments from MEMORY.md:
-
-```markdown
-# Experiment Registry
-
-## Completed Experiments
-
-| ID | Hypothesis | Features | AUC | Status | Date |
-|----|-----------|---------|-----|--------|------|
-| EXP-001 | Technical features standard | 20 std | 0.494 | REFUTED | 2026-01 |
-| EXP-002 | Funding + OI + HMM | +3 | 0.505 | REFUTED | 2026-01 |
-...
-| EXP-018 | BTC basis (perp/spot) | +3 | 0.532 | PARTIAL | 2026-03-15 |
-
-## Auto-Generated Queue (from scan_hypotheses.py)
-
-[populated by script]
-```
-
-### File 4: `apps/ml/scripts/run_experiment.py` (skeleton only for now)
-A placeholder script that takes a hypothesis ID and runs the experiment.
-Just a skeleton with TODO comments for now — full implementation in Phase 2.
+Create: apps/ml/scripts/train_touch_model.py
 
 ```python
 """
-Phase 2: Automated experiment runner.
-Usage: docker compose exec ml-api python scripts/run_experiment.py --hypothesis AUTO-001
+Train logistic regression for BTC touch market prediction.
 
-TODO:
-1. Load hypothesis from queue.json
-2. Generate feature code from formula
-3. Add to smart_money_5m.py
-4. Run train_and_save_clean_logreg.py
-5. Compare AUC vs baseline
-6. Update queue.json with result
-7. Commit result
+Model: LogisticRegression (small dataset ~252 samples, avoid overfitting)
+CV: TimeSeriesSplit by market end_date (sort by end_date)
+Evaluation: AUC, Brier score, calibration curve
 """
 ```
 
-### File 5: Setup cron comment in docs
-Add a section to `docs/hypotheses/EXPERIMENTS.md`:
-```markdown
-## Automation Schedule
+Steps:
+1. Load from btc_touch_markets WHERE resolved=True AND bs_prob_nodrift IS NOT NULL
+2. Sort by end_date (temporal order for CV)
+3. Build feature matrix using TOUCH_FEATURE_NAMES
+4. TimeSeriesSplit(n_splits=5)
+5. Pipeline: StandardScaler → LogisticRegression(class_weight='balanced', C=0.1)
+   Use class_weight='balanced' because 85/15 imbalance
+6. Report:
+   - CV AUC
+   - Per-feature coefficients
+   - Calibration: predicted vs actual touch probability by decile
+   - Shuffle test: retrain with shuffled labels, AUC should be ~0.50
 
-- Weekly scan: `python scripts/scan_hypotheses.py` (Sundays)
-- Scan looks for: new data signals, distribution changes, emerging correlations
-- Auto-approved hypotheses: available for ExperimentRunner (Phase 2)
-- Human checkpoint: Samu reviews queue before Phase 2 runs experiments
-```
+Also try: LightGBM with max_depth=2, min_child_samples=20 (heavy regularization for small dataset)
 
-## Run the scanner after building
+## Step 5: Edge analysis (most important)
 
-```bash
-docker compose exec ml-api python scripts/scan_hypotheses.py
-```
+For each resolved market, compute:
+- model_prob: our predicted P(touch)
+- market_price: Polymarket Yes price at creation (if available)
+- edge: model_prob - market_price
 
-Show output. If any hypotheses pass quality gates, highlight them.
+If market_price available for enough markets:
+- Plot: edge distribution for Yes vs No outcomes
+- Backtest: if edge > 0.10 → buy Yes; if edge < -0.10 → buy No
+- Report: win rate, PnL simulation at $10/trade
 
-## Then: Fix the 2 confirmed issues from the gap analysis (H1 + H5)
+## Step 6: Register model
 
-After building the hypothesis system, also fix these from docs/analysis/paper_vs_training_gap_2026-03-15.md:
+Register in model_registry as 'btc_touch_v1'
+Include: cv_auc, training_samples, feature_names, calibration_data
 
-### Fix H1: Kelly formula
-In whatever file contains the Kelly calculation (likely apps/ml/src/trading/paper_trading.py or similar):
+## Step 7: Set up active market collection
 
-Replace incorrect Kelly:
-```python
-kelly_raw = abs(edge) * risk_params.kelly_fraction
-```
+In collector.py (or collector_new_data.py), add:
+- Every 6 hours: fetch active markets from series 10016
+- For each active market: compute all features and store in btc_touch_markets
+- This enables paper trading once model is ready
 
-With proper Kelly for binary markets:
-```python
-# Proper Kelly criterion for binary markets
-# f* = (p*b - q) / b where p=win prob, b=net payout odds, q=1-p
-# For binary market: b = (1 - entry_price) / entry_price (net odds)
-p = model_prob if direction == "up" else (1 - model_prob)
-b = (1 - entry_price) / entry_price if entry_price > 0 else 1.0
-q = 1 - p
-kelly_raw = max(0, (p * b - q) / b)  # never negative
-kelly_scaled = kelly_raw * risk_params.kelly_fraction
-bet_size = min(kelly_scaled * bankroll, max_position_pct * bankroll)
-```
+## Step 8: Leakage audit (mandatory)
 
-### Fix H4b: Premarket models include leaky PNL features
-Premarket workers need to exclude PNL features. Check premarket_paper_trading_tick.py and premarket_1h_paper_trading_tick.py for whether they use CLEAN_FEATURES or FEATURE_NAMES, and fix accordingly.
+Before training, verify:
+- [ ] All features use data from startDate (market creation), NOT endDate
+- [ ] BTC price used is the price at market open, not at close
+- [ ] No outcome information leaks into features
+- [ ] Shuffle test AUC < 0.55
 
-## Commit everything
+## Step 9: Report and commit
+
+Print summary:
+- Dataset: N markets, X% touch rate
+- Model CV AUC: X.XXX (vs random baseline 0.50)
+- Top features by coefficient magnitude
+- Calibration: BS model vs Logistic model vs actual rates
+- Edge distribution: how often do we have >10% edge vs market price?
+
 ```bash
 git add -A
-git commit -m "feat: hypothesis automation system (Phase 1) + paper trading gap fixes
+git commit -m "feat: BTC touch market model v1
 
-- scripts/scan_hypotheses.py: statistical scanner for signal discovery
-- docs/hypotheses/queue.json: structured hypothesis queue
-- docs/hypotheses/EXPERIMENTS.md: complete experiment registry
-- scripts/run_experiment.py: Phase 2 skeleton
-- fix: Kelly criterion corrected for binary markets
-- fix: premarket workers use CLEAN_FEATURES (exclude PNL)"
+Series 10016 Bitcoin Hit Price Monthly
+Features: BS prob, distance, vol regime, BTC trend, momentum
+CV AUC: [X] | n=[N] | class balance 85/15
+Leakage audit: PASS"
 git push
-openclaw system event --text "Sistema de hipótesis automático construido. Scanner corrido. Hypotheses encontradas: [N approved]. Kelly fix aplicado." --mode now
+openclaw system event --text "Modelo touch BTC completado. CV AUC=[X]. Features: [N]. Edge vs Polymarket: [descripción]." --mode now
 ```

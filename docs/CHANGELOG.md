@@ -6,6 +6,16 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-03-15
 
+### feat: BTC touch market v1 — full feature engineering + training pipeline
+
+- Enriched `btc_touch_markets` table: 8 new columns (btc_return_7d/30d, momentum, vol_ratio, Deribit IV, BS-with-drift)
+- Alembic migration `touch_002` for new columns
+- Rewrote `build_touch_dataset.py`: enriched feature computation (BS with drift, BTC returns, vol regime, Deribit IV)
+- New `touch_market_features.py`: feature matrix builder with 12 features (TOUCH_FEATURE_NAMES)
+- New `train_touch_model.py`: LogReg + LightGBM training, TimeSeriesSplit CV, calibration, shuffle test, edge analysis, model registration
+- Updated `touch_market_tick.py`: active market collection now computes all enriched features
+- Leakage audit: all features use creation_date (not end_date), shuffle test validates no spurious signal
+
 ### feat: BTC touch market model — series 10016 (Bitcoin Hit Price Monthly)
 
 - New market type: barrier options ("Will BTC hit $X by month end?")
