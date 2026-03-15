@@ -134,8 +134,28 @@ def try_clob_price(condition_id: str) -> float | None:
     return None
 
 
+def fetch_prev_snapshot(db: Session, condition_id: str, current_snapshot_id: int) -> dict | None:
+    """Fetch the snapshot immediately before current_snapshot_id for a given market."""
+    row = db.execute(sqlt("""
+        SELECT id, up_price, volume
+        FROM polymarket_market_snapshots
+        WHERE condition_id = :cid
+          AND id < :sid
+        ORDER BY id DESC LIMIT 1
+    """), {"cid": condition_id, "sid": current_snapshot_id}).fetchone()
+    if row is None:
+        return None
+    return {"id": row[0], "up_price": float(row[1]), "volume": float(row[2] or 0)}
+
+
+def fetch_prev_holders(db: Session, snapshot_id: int) -> list[dict]:
+    """Fetch holders for a previous snapshot."""
+    return fetch_holders(db, snapshot_id)
+
+
 def compute_features(
     market: dict, holders: list[dict], trader_stats: dict, klines,
+    db: Session | None = None,
 ) -> np.ndarray | None:
     """Compute clean feature vector for a market."""
     if len(holders) < 2:
@@ -147,10 +167,29 @@ def compute_features(
     ))
     feats.update(compute_btc_context_features(klines, market["snapshot_time"]))
     feats.update(compute_temporal_features_5m(market["snapshot_time"]))
+
+    # Compute momentum features from previous snapshot when available
+    price_momentum = 0.0
+    conviction_change = 0.0
+    holder_velocity = 0.0
+
+    if db is not None:
+        prev = fetch_prev_snapshot(db, market["condition_id"], market["snapshot_id"])
+        if prev is not None:
+            price_momentum = market["up_price"] - prev["up_price"]
+            prev_holders = fetch_prev_holders(db, prev["id"])
+            if prev_holders:
+                prev_holder_feats = compute_holder_features(prev_holders, trader_stats)
+                conviction_change = (
+                    feats.get("sm5_up_concentration", 0.0)
+                    - prev_holder_feats.get("sm5_up_concentration", 0.0)
+                )
+                holder_velocity = len(holders) - len(prev_holders)
+
     feats.update({
-        "sm5_price_momentum": 0.0,
-        "sm5_conviction_change": 0.0,
-        "sm5_holder_velocity": 0.0,
+        "sm5_price_momentum": price_momentum,
+        "sm5_conviction_change": conviction_change,
+        "sm5_holder_velocity": holder_velocity,
     })
     row = [feats.get(f, 0.0) or 0.0 for f in CLEAN_FEATURES]
     return np.array([row])

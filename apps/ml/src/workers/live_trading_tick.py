@@ -211,7 +211,7 @@ def _place_trades(
         trader_stats = fetch_trader_stats(db, wallets)
         klines = fetch_btc_klines(db, market["snapshot_time"])
 
-        features = compute_features(market, holders, trader_stats, klines)
+        features = compute_features(market, holders, trader_stats, klines, db=db)
         if features is None:
             continue
 

@@ -240,9 +240,10 @@ def build_feature_matrix(
             )
         )
 
-        # Evolution features need enriched snapshots
+        # Evolution features: use only the first 2 snapshots (pre-open window)
+        # Using first→last would leak future price movement (price jumps to 0/1 at close)
         evo_snaps = _enrich_snapshots_for_evolution(bundle)
-        feats.update(compute_evolution_features(evo_snaps))
+        feats.update(compute_evolution_features(evo_snaps[:2]))
 
         # FIX: use pre-market snapshot_time, NOT end_date
         feats.update(compute_btc_context_features(klines, pre_snap["snapshot_time"]))
