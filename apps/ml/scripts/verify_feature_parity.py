@@ -15,12 +15,10 @@ import sys
 from datetime import timedelta
 
 import numpy as np
-from sqlalchemy import text
 
 from src.data.db.session import SessionLocal
-from src.decision.inference import CLEAN_FEATURES, compute_features_for_market
+from src.decision.inference import compute_features_for_market
 from src.features.smart_money_5m_loader import (
-    SERIES_ID_5M,
     build_feature_matrix,
     load_btc_klines_5m,
     load_perp_klines_5m,
@@ -49,9 +47,7 @@ def main() -> int:
     perp_klines = load_perp_klines_5m(earliest - timedelta(hours=2), latest)
 
     # Build training features for these bundles
-    X_train, y_train, train_feature_names = build_feature_matrix(
-        test_bundles, klines, perp_klines
-    )
+    X_train, y_train, train_feature_names = build_feature_matrix(test_bundles, klines, perp_klines)
 
     if X_train.shape[0] == 0:
         print("ERROR: build_feature_matrix returned 0 rows.")
@@ -73,9 +69,7 @@ def main() -> int:
             train_row = X_train[i]
 
             # Inference features
-            inf_feats = compute_features_for_market(
-                bundle.condition_id, bundle.end_date, session
-            )
+            inf_feats = compute_features_for_market(bundle.condition_id, bundle.end_date, session)
             if inf_feats is None:
                 print(f"  SKIP {bundle.condition_id[:12]}... — inference returned None")
                 continue
@@ -103,7 +97,7 @@ def main() -> int:
         session.close()
 
     # 3) Summary
-    print(f"\n--- Results ---")
+    print("\n--- Results ---")
     print(f"Markets compared: {compared}")
     print(f"Mismatches: {mismatches}")
 

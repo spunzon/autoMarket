@@ -21,9 +21,13 @@ from src.features.smart_money_5m import (
     compute_btc_context_features,
     compute_evolution_features,
     compute_holder_features,
+    compute_interaction_features,
     compute_market_features,
+    compute_oi_change_features,
+    compute_rolling_taker_imbalance,
     compute_taker_volume_features,
     compute_temporal_features_5m,
+    compute_vwap_deviation,
 )
 
 SERIES_ID_5M = "10684"
@@ -169,7 +173,7 @@ def load_btc_klines_5m(start: datetime, end: datetime) -> pd.DataFrame:
     try:
         rows = session.execute(
             text(
-                "SELECT timestamp, close, volume, taker_buy_volume "
+                "SELECT timestamp, close, volume, taker_buy_volume, taker_sell_volume "
                 "FROM raw_klines "
                 "WHERE symbol = 'BTCUSDT' AND interval = '5m' "
                 "  AND timestamp >= :start AND timestamp <= :end "
@@ -180,10 +184,34 @@ def load_btc_klines_5m(start: datetime, end: datetime) -> pd.DataFrame:
     finally:
         session.close()
 
+    cols = ["timestamp", "close", "volume", "taker_buy_volume", "taker_sell_volume"]
     if not rows:
-        return pd.DataFrame(columns=["timestamp", "close", "volume", "taker_buy_volume"])
+        return pd.DataFrame(columns=cols)
 
-    return pd.DataFrame(rows, columns=["timestamp", "close", "volume", "taker_buy_volume"])
+    return pd.DataFrame(rows, columns=cols)
+
+
+def load_oi_data(start: datetime, end: datetime) -> pd.DataFrame:
+    """Load open interest data between start and end."""
+    session = SessionLocal()
+    try:
+        rows = session.execute(
+            text(
+                "SELECT timestamp, open_interest "
+                "FROM raw_open_interest "
+                "WHERE symbol = 'BTCUSDT' "
+                "  AND timestamp >= :start AND timestamp <= :end "
+                "ORDER BY timestamp ASC"
+            ),
+            {"start": start, "end": end},
+        ).fetchall()
+    finally:
+        session.close()
+
+    if not rows:
+        return pd.DataFrame(columns=["timestamp", "open_interest"])
+
+    return pd.DataFrame(rows, columns=["timestamp", "open_interest"])
 
 
 def load_perp_klines_5m(start: datetime, end: datetime) -> pd.DataFrame:
@@ -213,6 +241,7 @@ def build_feature_matrix(
     bundles: list[MarketBundle],
     klines: pd.DataFrame,
     perp_klines: pd.DataFrame | None = None,
+    oi_data: pd.DataFrame | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list[str]]:
     """Build X, y matrices from market bundles.
 
@@ -275,6 +304,10 @@ def build_feature_matrix(
         feats.update(compute_btc_context_features(klines, pre_snap["snapshot_time"]))
         feats.update(compute_basis_features(klines, perp_klines, pre_snap["snapshot_time"]))
         feats.update(compute_taker_volume_features(klines, pre_snap["snapshot_time"]))
+        feats.update(compute_rolling_taker_imbalance(klines, pre_snap["snapshot_time"]))
+        feats.update(compute_vwap_deviation(klines, pre_snap["snapshot_time"]))
+        feats.update(compute_oi_change_features(oi_data, pre_snap["snapshot_time"]))
+        feats.update(compute_interaction_features(feats))
         feats.update(compute_temporal_features_5m(pre_snap["snapshot_time"]))
 
         # Build row using only clean (non-leaky) features.

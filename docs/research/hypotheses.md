@@ -520,3 +520,20 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
 - `btc_basis` y `btc_funding_premium` son linealmente idénticos; evaluar consolidar en una sola feature
 - Modelo `sm5_logreg_clean v4` en producción desde 2026-03-15
 **Umbral confirmación:** AUC sostenida > 0.53 en validación con más datos (~30+ días).
+
+---
+
+## H-027: Derived signals (rolling imbalance, VWAP, interactions)
+
+**Motivación:** Raw scanner correlations (ρ up to +0.273 for VWAP deviation) suggest derived features from existing data may carry predictive power for BTC direction.
+**Features tested (EXP-020):** taker_imbalance_3c/5c/10c, vwap_deviation, oi_change_rate_1h/4h, holder_velocity×btc_return_15m, btc_basis×btc_return_15m, holder_count×btc_return_15m
+**Estado:** ❌ REFUTADA (EXP-020, 2026-03-15)
+
+**Resultado:**
+- Scanner found 12 approved signals with ρ up to +0.273 (vwap_deviation)
+- But in the Polymarket model (5,104 samples, pre-market snapshots), no improvement: AUC 0.5142 vs baseline 0.5286
+- Key insight: scanner measures raw kline-to-kline correlation (30,663 samples) which doesn't transfer to Polymarket pre-market prediction
+- Interaction features cause overfitting (largest coefficient but negative AUC delta)
+- Alternative architectures (polynomial LogReg, regularized LightGBM) also degrade
+
+**Lección:** High scanner ρ on raw time series data is necessary but not sufficient for Polymarket feature improvement. The scanner and model operate on fundamentally different data slices.

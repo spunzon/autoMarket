@@ -144,6 +144,35 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | btc_basis_change_15m | Derivados/Basis | 018 | -0.07% | 🧪 | Cambio de basis en últimas 3 velas (15m). Corr 0.0244. Casi sin contribución. |
 | btc_funding_premium | Derivados/Basis | 018 | 3.76% | 🧪 | Basis anualizado (basis × 365×24×12). Corr 0.0406. Idéntico a btc_basis (proxy). |
 
+## Taker Volume Features (EXP-019)
+
+| Feature | Categoría | EXP | Importancia | Veredicto | Notas |
+|---------|-----------|-----|-------------|-----------|-------|
+| btc_taker_buy_ratio | Volumen/Taker | 019 | 0.77% | ❌ | taker_buy / total. Scanner ρ=+0.093 but no model improvement. |
+| btc_taker_sell_ratio | Volumen/Taker | 019 | 0.77% | ❌ | taker_sell / total. Scanner ρ=-0.080 but no model improvement. |
+| btc_taker_imbalance | Volumen/Taker | 019 | 0.77% | ❌ | (buy - sell) / total. No improvement. |
+
+## Derived Features (EXP-020)
+
+| Feature | Categoría | EXP | Importancia | Veredicto | Notas |
+|---------|-----------|-----|-------------|-----------|-------|
+| taker_imbalance_3c | Volumen/Rolling | 020 | 4.57% | ❌ | Rolling 3-candle taker imbalance. Scanner ρ=+0.167 but -0.014 AUC delta. |
+| taker_imbalance_5c | Volumen/Rolling | 020 | 2.48% | ❌ | Rolling 5-candle. Scanner ρ=+0.112. |
+| taker_imbalance_10c | Volumen/Rolling | 020 | 3.55% | ❌ | Rolling 10-candle. Scanner ρ=+0.066. |
+| vwap_deviation | Precio/VWAP | 020 | 9.19% | ❌ | (close - VWAP_12) / VWAP_12. Scanner ρ=+0.273 but -0.032 corr in model. |
+| oi_change_rate_1h | Derivados/OI | 020 | 1.26% | ❌ | OI change rate 1h. Low corr (+0.005). |
+| oi_change_rate_4h | Derivados/OI | 020 | 0.82% | ❌ | OI change rate 4h. Low corr (+0.009). |
+| holder_velocity × btc_return_15m | Interacción | 020 | 22.45% | ❌ | Highest coefficient but degrades model. Overfitting. |
+| btc_basis × btc_return_15m | Interacción | 020 | 0.62% | ❌ | Weak signal. Scanner ρ=+0.033. |
+| holder_count × btc_return_15m | Interacción | 020 | 7.68% | ❌ | Notable coefficient but degrades model. |
+
+## Alternative Architectures (EXP-020)
+
+| Model | CV AUC | Train AUC | Veredicto | Notas |
+|-------|--------|-----------|-----------|-------|
+| sm5_logreg_poly (PolynomialFeatures) | 0.5171 | 0.6543 | ❌ | Massive overfit (gap=0.137). 528 poly features too many for 5,104 samples. |
+| sm5_lgbm_light (regularized LightGBM) | 0.5002 | 0.6445 | ❌ | Still overfits despite n_est=50, max_depth=3, min_child=100. |
+
 ## Features pendientes de evaluar
 
 | Feature candidata | Categoría | Hipótesis | Estado |

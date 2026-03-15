@@ -923,3 +923,93 @@ Si AUC se mantiene > 0.55 con 4+ folds → H-025 confirmada. Si cae < 0.52 → r
 - `btc_basis_change_15m` aporta señal negativa marginal; puede añadir ruido. Evaluar en próxima iteración.
 - La correlación de 0.04 es modesta pero consistente. El modelo v4 entra en producción.
 - **Siguiente:** Confirmar edge con más datos; evaluar si btc_basis_change_15m merece mantenerse.
+
+---
+
+## EXP-019 — Taker Buy/Sell Volume Features + Retrain sm5_logreg_clean
+
+- **Fecha:** 2026-03-15
+- **Hipótesis:** AUTO-001/002 — Taker buy/sell volume from scanner (ρ=+0.093 / ρ=-0.080)
+- **Script:** `scripts/train_and_save_clean_logreg.py`
+- **Modelo guardado:** `sm5_logreg_clean v6`
+
+### Features añadidas (3)
+
+| Feature | Descripción | Corr target (scanner) |
+|---------|-------------|----------------------|
+| btc_taker_buy_ratio | taker_buy_volume / total_volume | +0.093 |
+| btc_taker_sell_ratio | taker_sell_volume / total_volume | -0.080 |
+| btc_taker_imbalance | (buy - sell) / (buy + sell) | — |
+
+### Resultados
+
+| Métrica | Valor |
+|---------|-------|
+| CV AUC (anterior, v4) | 0.5322 |
+| CV AUC (nuevo, v6) | **0.5286** |
+| Delta | **-0.0036** |
+| Train AUC | 0.5450 |
+| Muestras | 5,079+ |
+
+### Conclusiones
+
+- **No improvement.** Scanner correlation (ρ≈0.09) on raw klines did not translate to Polymarket model AUC improvement.
+- Features have consistent small coefficients (|coef|=0.0166).
+- The scanner measures kline data correlated with 5m candle outcomes; the model predicts Polymarket market outcomes using pre-market snapshots — different prediction targets.
+
+---
+
+## EXP-020 — Extended Signal Scan + Derived Features + Alt Architectures
+
+- **Fecha:** 2026-03-15
+- **Hipótesis:** Extended scanner (rolling taker imbalance, VWAP deviation, OI change, ETH/BTC spread, feature interactions, LS ratio momentum, funding momentum)
+- **Script:** `scripts/train_exp020.py`
+
+### Extended Scan Results (12 approved signals)
+
+| ID | Signal | ρ (Spearman) | N |
+|----|--------|-------------|---|
+| AUTO-001 | vwap_deviation | +0.273 | 30,663 |
+| AUTO-002 | taker_imbalance_3c | +0.167 | 30,663 |
+| AUTO-003 | taker_imbalance_5c | +0.112 | 30,663 |
+| AUTO-004 | taker_buy_volume | +0.093 | 30,663 |
+| AUTO-005 | taker_sell_volume | -0.081 | 30,663 |
+| AUTO-006 | taker_imbalance_10c | +0.066 | 30,663 |
+| AUTO-007 | eth_btc_spread_15m | +0.053 | 30,663 |
+| AUTO-008 | eth_btc_spread_5m | +0.050 | 30,663 |
+| AUTO-009 | ls_ratio_change_1h (top_account) | +0.043 | 5,957 |
+| AUTO-010 | ls_ratio_change_1h (top_position) | +0.039 | 5,957 |
+| AUTO-011 | btc_basis × btc_return_15m | +0.033 | 5,104 |
+| AUTO-012 | holder_velocity × btc_return_15m | -0.033 | 5,104 |
+
+### Features added to model (9 new)
+
+| Feature | Corr in model matrix |
+|---------|---------------------|
+| taker_imbalance_3c | -0.044 |
+| taker_imbalance_5c | -0.034 |
+| taker_imbalance_10c | -0.022 |
+| vwap_deviation | -0.032 |
+| oi_change_rate_1h | +0.005 |
+| oi_change_rate_4h | +0.009 |
+| holder_velocity × btc_return_15m | -0.047 |
+| btc_basis × btc_return_15m | +0.040 |
+| holder_count × btc_return_15m | -0.030 |
+
+### Model comparison (5-fold walk-forward CV, test_size=288)
+
+| Model | CV AUC | Delta vs baseline |
+|-------|--------|-------------------|
+| Baseline (EXP-019 v6) | 0.5286 | — |
+| sm5_logreg_clean v7 | 0.5142 | -0.014 |
+| sm5_logreg_poly | 0.5171 | -0.012 |
+| sm5_lgbm_light | 0.5002 | -0.028 |
+
+### Key observations
+
+- **No model improved over baseline.** All variants degraded AUC.
+- **Scanner vs model divergence:** The scanner measures raw kline data correlated with 5m candle outcomes (30,663 samples). The model uses pre-market snapshot features (5,104 samples). vwap_deviation has ρ=+0.273 in the scanner but only -0.032 in the model matrix — different prediction targets and time alignment.
+- **Interaction features:** holder_velocity × btc_return_15m has the largest coefficient (-0.225) but degrades rather than improves the model — likely overfitting on the interaction.
+- **Polynomial features:** sm5_logreg_poly has massive overfit (train AUC=0.654 vs CV AUC=0.517, gap=0.137). The 32-feature space creates ~528 polynomial features, too many for 5,104 samples.
+- **LightGBM light:** Even with strong regularization (n_estimators=50, max_depth=3, min_child_samples=100), train AUC=0.645 vs CV AUC=0.500 — still overfitting.
+- **Conclusion:** The sm5_logreg_clean v6 (EXP-019) remains the best model. Adding more features does not help. The bottleneck is likely the small training set (5,104 markets) and the weak signal-to-noise ratio in Polymarket markets. More data accumulation or different prediction targets may be needed.

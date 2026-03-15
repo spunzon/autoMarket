@@ -6,6 +6,16 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-03-15
 
+### research: EXP-020 — Extended signal scan + derived features + alt architectures
+
+- Extended `scan_hypotheses.py` with `--extended` flag: scans 7 derived signal categories (rolling taker imbalance, funding momentum, VWAP deviation, ETH/BTC spread, feature interactions, OI change rate, L/S ratio momentum)
+- Extended scan found 12 approved signals: strongest is vwap_deviation (ρ=+0.273), taker_imbalance_3c (ρ=+0.167), taker_imbalance_5c (ρ=+0.112)
+- Added 9 new features: 3 rolling taker imbalance, VWAP deviation, 2 OI change rate, 3 feature interactions
+- Created `smart_money_5m_derived.py` to keep files under 300-line limit
+- Trained 3 model variants: sm5_logreg_clean v7 (AUC=0.5142), sm5_logreg_poly (AUC=0.5171), sm5_lgbm_light (AUC=0.5002)
+- **Result: No improvement over baseline (0.5286).** Scanner correlations don't translate to Polymarket model improvement due to different prediction targets (raw klines vs pre-market snapshots)
+- All saved to registry but baseline remains active
+
 ### feat: EXP-019 — Taker buy/sell volume features
 
 - Added 3 features: `btc_taker_buy_ratio`, `btc_taker_sell_ratio`, `btc_taker_imbalance`

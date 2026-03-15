@@ -14,9 +14,13 @@ from src.features.smart_money_5m import (
     compute_basis_features,
     compute_btc_context_features,
     compute_holder_features,
+    compute_interaction_features,
     compute_market_features,
+    compute_oi_change_features,
+    compute_rolling_taker_imbalance,
     compute_taker_volume_features,
     compute_temporal_features_5m,
+    compute_vwap_deviation,
 )
 
 log = logging.getLogger(__name__)
@@ -122,16 +126,17 @@ def fetch_btc_klines(db: Session, end_time: datetime):
 
     rows = db.execute(
         sqlt("""
-        SELECT timestamp, close, volume, taker_buy_volume FROM raw_klines
+        SELECT timestamp, close, volume, taker_buy_volume, taker_sell_volume FROM raw_klines
         WHERE symbol='BTCUSDT' AND interval='5m'
           AND timestamp <= :t
         ORDER BY timestamp DESC LIMIT 20
     """),
         {"t": end_time},
     ).fetchall()
+    cols = ["timestamp", "close", "volume", "taker_buy_volume", "taker_sell_volume"]
     if not rows:
-        return pd.DataFrame(columns=["timestamp", "close", "volume", "taker_buy_volume"])
-    df = pd.DataFrame(rows, columns=["timestamp", "close", "volume", "taker_buy_volume"])
+        return pd.DataFrame(columns=cols)
+    df = pd.DataFrame(rows, columns=cols)
     return df.sort_values("timestamp").reset_index(drop=True)
 
 
@@ -172,6 +177,25 @@ def try_clob_price(condition_id: str) -> float | None:
     except Exception:
         pass
     return None
+
+
+def fetch_oi_data(db: Session, end_time: datetime):
+    """Fetch recent open interest data for OI change features."""
+    import pandas as pd
+
+    rows = db.execute(
+        sqlt("""
+        SELECT timestamp, open_interest FROM raw_open_interest
+        WHERE symbol='BTCUSDT'
+          AND timestamp <= :t
+        ORDER BY timestamp DESC LIMIT 60
+    """),
+        {"t": end_time},
+    ).fetchall()
+    if not rows:
+        return pd.DataFrame(columns=["timestamp", "open_interest"])
+    df = pd.DataFrame(rows, columns=["timestamp", "open_interest"])
+    return df.sort_values("timestamp").reset_index(drop=True)
 
 
 def fetch_prev_snapshot(db: Session, condition_id: str, current_snapshot_id: int) -> dict | None:
@@ -221,6 +245,12 @@ def compute_features(
     perp_klines = fetch_perp_klines(db, market["snapshot_time"]) if db is not None else None
     feats.update(compute_basis_features(klines, perp_klines, market["snapshot_time"]))
     feats.update(compute_taker_volume_features(klines, market["snapshot_time"]))
+    feats.update(compute_rolling_taker_imbalance(klines, market["snapshot_time"]))
+    feats.update(compute_vwap_deviation(klines, market["snapshot_time"]))
+
+    # OI change features
+    oi_data = fetch_oi_data(db, market["snapshot_time"]) if db is not None else None
+    feats.update(compute_oi_change_features(oi_data, market["snapshot_time"]))
 
     feats.update(compute_temporal_features_5m(market["snapshot_time"]))
 
@@ -248,6 +278,7 @@ def compute_features(
             "sm5_holder_velocity": holder_velocity,
         }
     )
+    feats.update(compute_interaction_features(feats))
     row = [feats.get(f, 0.0) or 0.0 for f in CLEAN_FEATURES]
     return np.array([row])
 

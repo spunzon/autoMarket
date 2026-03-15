@@ -17,8 +17,13 @@ from src.features.smart_money_5m import (
     compute_btc_context_features,
     compute_evolution_features,
     compute_holder_features,
+    compute_interaction_features,
     compute_market_features,
+    compute_oi_change_features,
+    compute_rolling_taker_imbalance,
+    compute_taker_volume_features,
     compute_temporal_features_5m,
+    compute_vwap_deviation,
 )
 
 # ---------------------------------------------------------------
@@ -269,7 +274,7 @@ class TestTemporalFeatures:
 
 class TestFeatureNames:
     def test_count(self):
-        assert len(FEATURE_NAMES) == 24
+        assert len(FEATURE_NAMES) == 36
 
     def test_all_prefixed(self):
         for name in FEATURE_NAMES:
@@ -300,6 +305,8 @@ class TestFeatureNames:
                 "timestamp": pd.date_range("2026-01-01", periods=20, freq="5min", tz="UTC"),
                 "close": np.ones(20) * 50000,
                 "volume": np.ones(20) * 100,
+                "taker_buy_volume": np.ones(20) * 60,
+                "taker_sell_volume": np.ones(20) * 40,
             }
         )
         dt = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
@@ -312,6 +319,17 @@ class TestFeatureNames:
             }
         )
         all_feats.update(compute_basis_features(klines, perp_klines, dt))
+        all_feats.update(compute_taker_volume_features(klines, dt))
+        all_feats.update(compute_rolling_taker_imbalance(klines, dt))
+        all_feats.update(compute_vwap_deviation(klines, dt))
+        oi_df = pd.DataFrame(
+            {
+                "timestamp": pd.date_range("2025-12-31", periods=100, freq="5min", tz="UTC"),
+                "open_interest": np.ones(100) * 1e9,
+            }
+        )
+        all_feats.update(compute_oi_change_features(oi_df, dt))
+        all_feats.update(compute_interaction_features(all_feats))
         all_feats.update(compute_temporal_features_5m(dt))
 
         for name in FEATURE_NAMES:

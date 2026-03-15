@@ -1,7 +1,9 @@
 """Smart money 5-minute features for Polymarket BTC markets (H-025).
 
-Five compute functions that extract predictive signals from holder positioning,
+Core compute functions that extract predictive signals from holder positioning,
 market prices, temporal evolution, BTC context, and cyclic time features.
+Derived features (rolling imbalance, VWAP, OI, interactions) are in
+smart_money_5m_derived.py.
 All functions return dict[str, float | None] — None means the feature
 could not be computed (missing data).
 """
@@ -13,6 +15,15 @@ from datetime import datetime
 
 import numpy as np
 import pandas as pd
+
+# Re-export derived features and FEATURE_NAMES for backward compatibility
+from src.features.smart_money_5m_derived import (  # noqa: F401
+    FEATURE_NAMES,
+    compute_interaction_features,
+    compute_oi_change_features,
+    compute_rolling_taker_imbalance,
+    compute_vwap_deviation,
+)
 
 # Prefix all feature names to avoid collision with hourly pipeline
 _P = "sm5_"
@@ -302,42 +313,3 @@ def compute_temporal_features_5m(
         f"{_P}hour_sin": math.sin(2 * math.pi * hour / 24.0),
         f"{_P}hour_cos": math.cos(2 * math.pi * hour / 24.0),
     }
-
-
-# Canonical feature order for all 21 features
-FEATURE_NAMES: list[str] = [
-    # Holder (8)
-    f"{_P}holder_count",
-    f"{_P}up_concentration",
-    f"{_P}whale_lean",
-    f"{_P}pnl_weighted_lean",
-    f"{_P}verified_lean",
-    f"{_P}avg_pnl_up",
-    f"{_P}avg_pnl_down",
-    f"{_P}pnl_divergence",
-    # Market (3)
-    f"{_P}up_price",
-    f"{_P}spread",
-    f"{_P}volume",
-    # Evolution (3)
-    f"{_P}price_momentum",
-    f"{_P}conviction_change",
-    f"{_P}holder_velocity",
-    # BTC context (5)
-    f"{_P}btc_return_5m",
-    f"{_P}btc_return_15m",
-    f"{_P}btc_return_1h",
-    f"{_P}btc_volatility_5m",
-    f"{_P}btc_volume_ratio",
-    # BTC basis (3)
-    f"{_P}btc_basis",
-    f"{_P}btc_basis_change_15m",
-    f"{_P}btc_funding_premium",
-    # Taker volume (3)
-    f"{_P}btc_taker_buy_ratio",
-    f"{_P}btc_taker_sell_ratio",
-    f"{_P}btc_taker_imbalance",
-    # Temporal (2)
-    f"{_P}hour_sin",
-    f"{_P}hour_cos",
-]
