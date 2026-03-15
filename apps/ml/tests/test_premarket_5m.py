@@ -11,10 +11,10 @@ from src.features.smart_money_5m import FEATURE_NAMES as SM5_FEATURE_NAMES
 
 
 class TestPremarketFeatureNames:
-    """PREMARKET_FEATURE_NAMES is the correct 18-feature subset."""
+    """PREMARKET_FEATURE_NAMES is the correct 14-feature subset (PNL excluded)."""
 
     def test_count(self):
-        assert len(PREMARKET_FEATURE_NAMES) == 18
+        assert len(PREMARKET_FEATURE_NAMES) == 14
 
     def test_subset_of_sm5(self):
         for name in PREMARKET_FEATURE_NAMES:
@@ -30,15 +30,12 @@ class TestPremarketFeatureNames:
                     "holder",
                     "up_concentration",
                     "whale",
-                    "pnl_weighted",
                     "verified",
-                    "avg_pnl",
-                    "divergence",
                 ]
             )
             and "btc" not in n
         ]
-        assert len(holder_names) == 8
+        assert len(holder_names) == 4
 
     def test_market_features(self):
         market_names = [
@@ -54,6 +51,13 @@ class TestPremarketFeatureNames:
         temporal_names = [n for n in PREMARKET_FEATURE_NAMES if "hour_" in n]
         assert len(temporal_names) == 2
 
+    def test_excludes_pnl_features(self):
+        """PNL features have no temporal cutoff — leak future data."""
+        pnl = ["pnl_weighted_lean", "avg_pnl_up", "avg_pnl_down", "pnl_divergence"]
+        for name in PREMARKET_FEATURE_NAMES:
+            for ex in pnl:
+                assert ex not in name, f"{name} is a leaky PNL feature"
+
     def test_excludes_evolution_features(self):
         """Evolution features need multiple snapshots — not available pre-open."""
         evo = ["price_momentum", "conviction_change", "holder_velocity"]
@@ -65,8 +69,8 @@ class TestPremarketFeatureNames:
 class TestComputePremarketFeatures:
     """Feature computation with synthetic data."""
 
-    def test_all_18_features_from_snapshot(self):
-        """All 18 features computed when snapshot data provided."""
+    def test_all_14_features_from_snapshot(self):
+        """All 14 features computed when snapshot data provided."""
         from src.features.smart_money_5m import (
             compute_btc_context_features,
             compute_holder_features,
@@ -98,7 +102,7 @@ class TestComputePremarketFeatures:
         feats.update(compute_temporal_features_5m(t))
 
         result = {name: feats.get(name) or 0.0 for name in PREMARKET_FEATURE_NAMES}
-        assert len(result) == 18
+        assert len(result) == 14
         for name in PREMARKET_FEATURE_NAMES:
             assert isinstance(result[name], float)
 

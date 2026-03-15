@@ -6,6 +6,16 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-03-15
 
+### analysis: Paper trading vs training gap — root cause analysis
+
+- Full 9-hypothesis investigation with SQL evidence and code review
+- **H5/H7 CONFIRMED (Primary):** Models predict Down 87-90% of time but live outcomes 58-60% Up — systematic wrong-side bias
+- **H1 CONFIRMED:** Kelly formula was `abs(edge) * 0.25` (not real Kelly). Fixed to `edge / odds * fraction`. sm5_lightgbm had -0.998 bet/PnL correlation
+- **H8 CONFIRMED:** Always paying ask spread (not mid-price), ~2%/trade systematic drag
+- **H4 PARTIAL:** Premarket models still used 4 leaky PNL features — now excluded from PREMARKET_FEATURE_NAMES
+- Fixes applied: proper Kelly formula, removed leaky PNL features from premarket, reduced max position 10%→5%
+- Report: `docs/analysis/paper_vs_training_gap_2026-03-15.md`
+
 ### fix: Audit CRITICAL-1..4 — inference/training parity
 
 - Verified all 4 CRITICAL code fixes are in place (inference.py, paper_trading_tick.py, trading_helpers.py)

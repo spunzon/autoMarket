@@ -252,7 +252,7 @@ class TestRiskParams:
         r = RiskParams()
         assert r.edge_threshold == 0.03
         assert r.kelly_fraction == 0.25
-        assert r.max_position_pct == 0.10
+        assert r.max_position_pct == 0.05
         assert r.max_daily_loss == 50.0
         assert r.starting_bankroll == 1000.0
 

@@ -32,8 +32,9 @@ def decide_trade(
     entry_price = market_up_price if direction == "up" else market_down_price
     market_prob = market_up_price
 
-    # Kelly sizing: f* = edge / odds, then scale by fraction and cap
-    kelly_raw = abs(edge) * risk_params.kelly_fraction
+    # Kelly sizing: f* = edge / odds for binary markets, then scale by fraction
+    odds = 1.0 / entry_price - 1.0 if entry_price > 0 else 0.0
+    kelly_raw = (abs(edge) / odds * risk_params.kelly_fraction) if odds > 0 else 0.0
     bet_size = min(
         kelly_raw * bankroll,
         risk_params.max_position_pct * bankroll,

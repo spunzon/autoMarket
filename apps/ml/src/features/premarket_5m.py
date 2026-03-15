@@ -28,17 +28,16 @@ from src.features.smart_money_5m import (
 
 logger = logging.getLogger(__name__)
 
-# 18 pre-market features: holders(8) + market(3) + BTC(5) + temporal(2)
+# 14 pre-market features: holders(4) + market(3) + BTC(5) + temporal(2)
+# PNL features excluded: polymarket_trader_stats has no temporal cutoff,
+# so sm5_pnl_weighted_lean, sm5_avg_pnl_up, sm5_avg_pnl_down, sm5_pnl_divergence
+# leak future PnL data into training (see inference.py PNL_FEATURES).
 PREMARKET_FEATURE_NAMES: list[str] = [
-    # Holder (8)
+    # Holder (4) — PNL-based features excluded (temporal leakage)
     "sm5_holder_count",
     "sm5_up_concentration",
     "sm5_whale_lean",
-    "sm5_pnl_weighted_lean",
     "sm5_verified_lean",
-    "sm5_avg_pnl_up",
-    "sm5_avg_pnl_down",
-    "sm5_pnl_divergence",
     # Market (3)
     "sm5_up_price",
     "sm5_spread",
