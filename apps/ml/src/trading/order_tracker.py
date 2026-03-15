@@ -89,9 +89,9 @@ def get_open_trades(
 def get_unsettled_trades(
     session: Session, model_name: str | None = None
 ) -> list[LiveTrade]:
-    """Return filled trades that have no outcome yet."""
+    """Return filled/open/LIVE trades that have no outcome yet."""
     stmt = select(LiveTrade).where(
-        LiveTrade.status == "filled",
+        LiveTrade.status.in_(["filled", "open", "LIVE", "pending"]),
         LiveTrade.outcome.is_(None),
     )
     if model_name is not None:
