@@ -41,6 +41,7 @@ def main():
 
     X, y, feature_names = build_feature_matrix(bundles, klines, perp_klines)
     print(f"  Dataset: {len(X)} × {X.shape[1]} features")
+    print(f"  Class balance: Up={int(y.sum())}/{len(y)} ({y.mean():.3f})")
 
     # Step 6: Feature correlation with outcome
     print("\n--- Feature correlation with outcome ---")
@@ -81,7 +82,11 @@ def main():
     model.fit(X, y, feature_names)
 
     train_probs = model.predict_proba(X)
+    train_auc = roc_auc_score(y, train_probs)
     train_brier = float(np.mean((train_probs - y) ** 2))
+    print(f"  Train AUC: {train_auc:.4f}  (gap vs CV: {train_auc - mean_auc:+.4f})")
+    if train_auc - mean_auc > 0.05:
+        print("  ⚠ WARNING: train-CV gap > 0.05 — possible overfitting")
 
     # Feature importances (LogReg coefficients)
     print("\n--- Feature importances (|coef|) ---")

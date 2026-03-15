@@ -6,6 +6,15 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-03-15
 
+### audit: Training pipeline audit — 4 CRITICAL fixes
+
+- Full audit of training pipeline for data leakage, label errors, temporal issues (20 checklist items)
+- **CRITICAL-1,2,3 FIXED:** `inference.py` had 3 unfixed leakage bugs (end_date for BTC features, all snapshots for evolution, PnL features not excluded) — now aligned with training loader
+- **CRITICAL-4 FIXED:** `trading_helpers.py` was missing `compute_basis_features()` at inference — basis features were always 0.0 in live predictions
+- **MEDIUM FIXES:** Added class balance print and train AUC vs CV AUC overfitting check to training script
+- **LOW-1 FIXED:** Stale docstring in `compute_btc_context_features()` referenced end_date instead of snapshot_time
+- Audit report: `docs/audit/training_pipeline_audit_2026-03-15.md`
+
 ### research: EXP-018 — BTC basis features (perp/spot) + retrain sm5_logreg_clean v4
 
 - Added `btc_basis`, `btc_basis_change_15m`, `btc_funding_premium` to `smart_money_5m.py` via `compute_basis_features()`

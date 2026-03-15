@@ -20,10 +20,9 @@ from src.data.db.paper_trade_queries import (
     trade_exists,
 )
 from src.data.db.session import SessionLocal
-from src.decision.inference import compute_features_for_market
+from src.decision.inference import CLEAN_FEATURES, compute_features_for_market
 from src.decision.paper_trading import compute_pnl, decide_trade
 from src.decision.risk import RiskParams
-from src.features.smart_money_5m import FEATURE_NAMES
 from src.models.gradient_boost import GradientBoostPredictor
 from src.models.registry import load_active_model
 
@@ -107,7 +106,7 @@ async def _process_market(
             return
 
         # Predict
-        x_input = np.array([[features[name] for name in FEATURE_NAMES]])
+        x_input = np.array([[features[name] for name in CLEAN_FEATURES]])
         proba = model.predict_proba(x_input)[0]
 
         # CLOB prices only — skip if unavailable

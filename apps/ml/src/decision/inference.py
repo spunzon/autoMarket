@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from src.features.smart_money_5m import (
     FEATURE_NAMES,
+    compute_basis_features,
     compute_btc_context_features,
     compute_evolution_features,
     compute_holder_features,
@@ -23,15 +24,31 @@ logger = logging.getLogger(__name__)
 SERIES_ID_5M = "10684"
 MIN_HOLDERS = 2
 
+# Features excluded due to temporal leakage in trader PnL stats
+# (polymarket_trader_stats has no temporal cutoff — future PnL leaks)
+PNL_FEATURES = {
+    "sm5_pnl_weighted_lean",
+    "sm5_avg_pnl_up",
+    "sm5_avg_pnl_down",
+    "sm5_pnl_divergence",
+}
+CLEAN_FEATURES = [f for f in FEATURE_NAMES if f not in PNL_FEATURES]
+
 
 def compute_features_for_market(
     condition_id: str,
     end_date: datetime,
     session: Session,
 ) -> dict[str, float] | None:
-    """Compute 21 features for a single active market.
+    """Compute clean features for a single active market.
 
-    Returns dict of feature_name -> value, or None if insufficient data.
+    Returns dict of feature_name -> value (CLEAN_FEATURES only), or None if
+    insufficient data.
+
+    Anti-leakage:
+    - Uses latest snapshot_time (NOT end_date) as time reference for BTC features
+    - Evolution features limited to first 2 snapshots (pre-open window)
+    - PnL features excluded (no temporal cutoff in trader stats)
     """
     # 1) All snapshots for this condition_id
     snapshots = session.execute(
@@ -50,6 +67,7 @@ def compute_features_for_market(
 
     # 2) Holders for the last snapshot
     last_snap_id = str(snapshots[-1][0])
+    last_snap_time = snapshots[-1][1]
     last_up_price = float(snapshots[-1][2]) if snapshots[-1][2] else 0.5
     last_down_price = float(snapshots[-1][3]) if snapshots[-1][3] else 0.5
     last_volume = float(snapshots[-1][4]) if snapshots[-1][4] else 0.0
@@ -92,8 +110,8 @@ def compute_features_for_market(
         for r in stats_rows
     }
 
-    # 4) BTC 5m klines (last 2 hours)
-    kline_start = end_date - timedelta(hours=2)
+    # 4) BTC 5m klines — use snapshot_time as upper bound (NOT end_date)
+    kline_start = last_snap_time - timedelta(hours=2)
     kline_rows = session.execute(
         text(
             "SELECT timestamp, close, volume "
@@ -102,7 +120,7 @@ def compute_features_for_market(
             "  AND timestamp >= :start AND timestamp <= :end "
             "ORDER BY timestamp ASC"
         ),
-        {"start": kline_start, "end": end_date},
+        {"start": kline_start, "end": last_snap_time},
     ).fetchall()
 
     klines_df = (
@@ -111,20 +129,41 @@ def compute_features_for_market(
         else pd.DataFrame(columns=["timestamp", "close", "volume"])
     )
 
+    # 4b) Perp klines for basis features
+    perp_rows = session.execute(
+        text(
+            "SELECT timestamp, close, volume "
+            "FROM raw_klines "
+            "WHERE symbol = 'BTCUSDT_PERP' AND interval = '5m' "
+            "  AND timestamp >= :start AND timestamp <= :end "
+            "ORDER BY timestamp ASC"
+        ),
+        {"start": kline_start, "end": last_snap_time},
+    ).fetchall()
+
+    perp_klines_df = (
+        pd.DataFrame(perp_rows, columns=["timestamp", "close", "volume"])
+        if perp_rows
+        else pd.DataFrame(columns=["timestamp", "close", "volume"])
+    )
+
     # 5) Compute all feature groups
     feats: dict[str, float | None] = {}
     feats.update(compute_holder_features(holders, trader_stats))
     feats.update(compute_market_features(last_up_price, last_down_price, last_volume))
 
-    # Evolution features need enriched snapshots
+    # Evolution features: only first 2 snapshots (pre-open window)
+    # Using first→last would leak future price movement (price jumps to 0/1 at close)
     evo_snaps = _enrich_snapshots(list(snapshots), session)
-    feats.update(compute_evolution_features(evo_snaps))
+    feats.update(compute_evolution_features(evo_snaps[:2]))
 
-    feats.update(compute_btc_context_features(klines_df, end_date))
-    feats.update(compute_temporal_features_5m(end_date))
+    # BTC context: use snapshot_time (NOT end_date) to avoid future data leakage
+    feats.update(compute_btc_context_features(klines_df, last_snap_time))
+    feats.update(compute_basis_features(klines_df, perp_klines_df, last_snap_time))
+    feats.update(compute_temporal_features_5m(last_snap_time))
 
-    # 6) Replace None → 0.0, return in canonical order
-    return {name: feats.get(name) or 0.0 for name in FEATURE_NAMES}
+    # 6) Replace None → 0.0, return only clean (non-leaky) features
+    return {name: feats.get(name) or 0.0 for name in CLEAN_FEATURES}
 
 
 def _enrich_snapshots(snapshots: list, session: Session) -> list[dict]:

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from src.features.smart_money_5m import (
     FEATURE_NAMES,
+    compute_basis_features,
     compute_btc_context_features,
     compute_holder_features,
     compute_market_features,
@@ -133,6 +134,24 @@ def fetch_btc_klines(db: Session, end_time: datetime):
     return df.sort_values("timestamp").reset_index(drop=True)
 
 
+def fetch_perp_klines(db: Session, end_time: datetime):
+    import pandas as pd
+
+    rows = db.execute(
+        sqlt("""
+        SELECT timestamp, close, volume FROM raw_klines
+        WHERE symbol='BTCUSDT_PERP' AND interval='5m'
+          AND timestamp <= :t
+        ORDER BY timestamp DESC LIMIT 20
+    """),
+        {"t": end_time},
+    ).fetchall()
+    if not rows:
+        return pd.DataFrame(columns=["timestamp", "close", "volume"])
+    df = pd.DataFrame(rows, columns=["timestamp", "close", "volume"])
+    return df.sort_values("timestamp").reset_index(drop=True)
+
+
 def try_clob_price(condition_id: str) -> float | None:
     """Attempt to get best_ask from Polymarket CLOB orderbook."""
     try:
@@ -196,6 +215,11 @@ def compute_features(
         )
     )
     feats.update(compute_btc_context_features(klines, market["snapshot_time"]))
+
+    # Basis features (perp vs spot)
+    perp_klines = fetch_perp_klines(db, market["snapshot_time"]) if db is not None else None
+    feats.update(compute_basis_features(klines, perp_klines, market["snapshot_time"]))
+
     feats.update(compute_temporal_features_5m(market["snapshot_time"]))
 
     # Compute momentum features from previous snapshot when available

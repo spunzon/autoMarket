@@ -153,7 +153,7 @@ def compute_btc_context_features(
 
     klines_5m_df: DataFrame with columns: timestamp, close, volume.
       Rows sorted by timestamp ascending.
-    end_time: market end_date — we use the most recent completed candle.
+    end_time: snapshot time (pre-market). Must NOT be end_date to avoid leakage.
     """
     none_result: dict[str, float | None] = {
         f"{_P}btc_return_5m": None,
