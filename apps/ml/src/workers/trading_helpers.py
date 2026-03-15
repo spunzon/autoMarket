@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from datetime import UTC, datetime, timedelta
 
 import numpy as np
@@ -165,7 +166,7 @@ def compute_bet(
     kelly_fraction: float = 0.25,
     max_position_pct: float = 0.08,
     max_bet_hard: float = 50.0,
-    min_bet: float = 0.50,
+    min_bet: float = 5.0,
     max_vol_fraction: float = 0.15,
     impact_thresh: float = 0.10,
     impact_spread: float = 0.015,
@@ -192,7 +193,9 @@ def compute_bet(
         bet = min(bet, volume * max_vol_fraction)
 
     bet = min(bet, max_bet_hard)
-    if bet < min_bet:
+    # Polymarket minimum is 5 tokens; convert to USD at current price
+    dynamic_min = max(min_bet, math.ceil(5 * price * 100) / 100 + 0.01)
+    if bet < dynamic_min:
         return None
 
     actual_price = price

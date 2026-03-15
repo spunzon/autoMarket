@@ -56,13 +56,26 @@ def _is_live_enabled() -> bool:
     return os.environ.get("LIVE_TRADING_ENABLED", "false").lower() == "true"
 
 
-def _get_bankroll(db: Session) -> float:
-    row = db.execute(sqlt(
-        "SELECT COALESCE(SUM(pnl), 0) FROM paper_trades "
-        "WHERE model_name = :m AND settled_at IS NOT NULL"
-    ), {"m": MODEL_NAME}).fetchone()
-    pnl = float(row[0]) if row else 0.0
-    return STARTING_BANKROLL + pnl
+def _get_bankroll(_db: Session) -> float:
+    """Return actual USDC balance from on-chain wallet via CLOB API."""
+    try:
+        from src.trading import clob_client
+        from py_clob_client.clob_types import AssetType, BalanceAllowanceParams
+        client = clob_client.get_client()
+        params = BalanceAllowanceParams(asset_type=AssetType.COLLATERAL)
+        result = client.get_balance_allowance(params=params)
+        # Balance is in USDC units with 6 decimals
+        raw = int(result.get("balance", 0))
+        balance = raw / 1_000_000
+        log.info("[live_tick] On-chain USDC balance: $%.2f", balance)
+        return balance if balance > 0 else STARTING_BANKROLL
+    except Exception as exc:
+        log.warning("[live_tick] Could not fetch on-chain balance: %s — using fallback", exc)
+        row = _db.execute(sqlt(
+            "SELECT COALESCE(:s + SUM(pnl), :s) FROM live_trades "
+            "WHERE is_dry_run = false AND settled_at IS NOT NULL"
+        ), {"m": MODEL_NAME, "s": STARTING_BANKROLL}).fetchone()
+        return float(row[0]) if row else STARTING_BANKROLL
 
 
 def _load_model() -> LogRegPredictor | None:
