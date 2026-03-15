@@ -6,6 +6,17 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-03-15
 
+### research: Polymarket universe scan — 1,238 series, 3,822 markets
+
+- Scanned ALL active Polymarket series via Gamma API (1,238 series, top 50 by volume explored in detail)
+- Categorized 3,822 markets across 4 strategies: prediction (A), intraday (B), market making (C), arbitrage (D)
+- **205 markets** qualify for intraday trading, **93** for market making
+- Top opportunity series: Bitcoin Monthly (7.6), Bitcoin Weekly (7.6), ETH Monthly (7.2), FOMC (7.0)
+- CLOB trades endpoint requires auth (401) — price-history endpoint works
+- Report: `docs/analysis/polymarket_universe_scan_2026-03-15.md`
+- Raw data: `docs/analysis/raw_scan_data.json`
+- Script: `apps/ml/scripts/polymarket_universe_scan.py`
+
 ### audit: premarket_1h v4 LEAKAGE FOUND — AUC 0.600 was fake
 
 - **Leakage source**: 427/4252 snapshots taken 1 min before market close had `up_price` encoding the outcome (avg 0.901 for Up, 0.141 for Down)
