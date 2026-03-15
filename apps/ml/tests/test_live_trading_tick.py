@@ -62,9 +62,16 @@ class TestDryRun:
     @patch("src.workers.live_trading_tick.TelegramNotifier")
     @patch("src.workers.live_trading_tick.RiskManager")
     def test_dry_run_inserts_trade_no_clob(
-        self, mock_rm_cls, mock_notifier_cls, mock_session_cls,
-        mock_trade_exists, mock_clob_price, mock_features,
-        mock_bankroll, mock_model, mock_markets,
+        self,
+        mock_rm_cls,
+        mock_notifier_cls,
+        mock_session_cls,
+        mock_trade_exists,
+        mock_clob_price,
+        mock_features,
+        mock_bankroll,
+        mock_model,
+        mock_markets,
     ):
         from src.workers.live_trading_tick import run_tick
 
@@ -81,15 +88,17 @@ class TestDryRun:
         mock_model_inst.predict_proba.return_value = np.array([0.70])
         mock_model.return_value = mock_model_inst
 
-        mock_markets.return_value = [{
-            "condition_id": "cond-123",
-            "end_date": datetime.now(UTC) + timedelta(minutes=10),
-            "up_price": 0.50,
-            "down_price": 0.50,
-            "volume": 200.0,
-            "snapshot_id": 1,
-            "snapshot_time": datetime.now(UTC),
-        }]
+        mock_markets.return_value = [
+            {
+                "condition_id": "cond-123",
+                "end_date": datetime.now(UTC) + timedelta(minutes=10),
+                "up_price": 0.50,
+                "down_price": 0.50,
+                "volume": 200.0,
+                "snapshot_id": 1,
+                "snapshot_time": datetime.now(UTC),
+            }
+        ]
         mock_features.return_value = np.array([[0.1] * 20])
 
         # Mock DB queries for dedup
@@ -107,12 +116,16 @@ class TestCircuitBreaker:
     def test_risk_manager_blocks(self, db_session):
         from src.trading.risk_manager import RiskManager
 
-        with patch.dict(os.environ, {
-            "LIVE_TRADING_ENABLED": "true",
-            "LIVE_TRADING_DAILY_LIMIT_USD": "50",
-            "LIVE_TRADING_MAX_OPEN_TRADES": "5",
-            "LIVE_TRADING_MAX_BET_USD": "25",
-        }, clear=False):
+        with patch.dict(
+            os.environ,
+            {
+                "LIVE_TRADING_ENABLED": "true",
+                "LIVE_TRADING_DAILY_LIMIT_USD": "50",
+                "LIVE_TRADING_MAX_OPEN_TRADES": "5",
+                "LIVE_TRADING_MAX_BET_USD": "25",
+            },
+            clear=False,
+        ):
             rm = RiskManager()
         rm.trigger_circuit_breaker("test: 3 consecutive losses")
         ok, reason = rm.can_place_trade(db_session, 10.0)
@@ -125,10 +138,16 @@ class TestSettlement:
 
     def test_win_settlement_pnl(self, db_session):
         """Winning trade: pnl = bet * (1/entry_price - 1) * (1 - fee)."""
-        tid = insert_live_trade(db_session, _sample_trade(
-            order_id="win-1", direction="up", entry_price=0.50,
-            requested_size=20.0, status="filled",
-        ))
+        tid = insert_live_trade(
+            db_session,
+            _sample_trade(
+                order_id="win-1",
+                direction="up",
+                entry_price=0.50,
+                requested_size=20.0,
+                status="filled",
+            ),
+        )
         # Simulate settlement
         bet_size = 20.0
         entry_price = 0.50
@@ -142,10 +161,16 @@ class TestSettlement:
 
     def test_loss_settlement_pnl(self, db_session):
         """Losing trade: pnl = -bet."""
-        tid = insert_live_trade(db_session, _sample_trade(
-            order_id="lose-1", direction="up", entry_price=0.55,
-            requested_size=15.0, status="filled",
-        ))
+        tid = insert_live_trade(
+            db_session,
+            _sample_trade(
+                order_id="lose-1",
+                direction="up",
+                entry_price=0.55,
+                requested_size=15.0,
+                status="filled",
+            ),
+        )
         expected_pnl = -15.0
         settle_live_trade(db_session, tid, outcome=0, pnl=expected_pnl)
 
@@ -155,10 +180,16 @@ class TestSettlement:
 
     def test_down_direction_win(self, db_session):
         """Winning 'down' trade when outcome=0."""
-        tid = insert_live_trade(db_session, _sample_trade(
-            order_id="down-win-1", direction="down", entry_price=0.45,
-            requested_size=10.0, status="filled",
-        ))
+        tid = insert_live_trade(
+            db_session,
+            _sample_trade(
+                order_id="down-win-1",
+                direction="down",
+                entry_price=0.45,
+                requested_size=10.0,
+                status="filled",
+            ),
+        )
         entry_price = 0.45
         bet = 10.0
         # For down direction, price = 1 - entry_price = 0.55 would be
@@ -185,7 +216,7 @@ class TestDuplicateSkip:
         """Valid bet returns (direction, price, edge, size)."""
         result = compute_bet(0.70, 0.50, 200.0, 1000.0, max_bet_hard=25.0)
         assert result is not None
-        direction, price, edge, size = result
+        direction, _price, edge, size = result
         assert direction == "up"
         assert edge > 0.04
         assert size > 0

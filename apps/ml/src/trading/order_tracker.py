@@ -74,21 +74,15 @@ def settle_live_trade(
     logger.info("Settled trade %s: outcome=%d pnl=%.4f", trade_id, outcome, pnl)
 
 
-def get_open_trades(
-    session: Session, model_name: str | None = None
-) -> list[LiveTrade]:
+def get_open_trades(session: Session, model_name: str | None = None) -> list[LiveTrade]:
     """Return trades with status pending or open."""
-    stmt = select(LiveTrade).where(
-        LiveTrade.status.in_(["pending", "open"])
-    )
+    stmt = select(LiveTrade).where(LiveTrade.status.in_(["pending", "open"]))
     if model_name is not None:
         stmt = stmt.where(LiveTrade.model_name == model_name)
     return list(session.execute(stmt).scalars().all())
 
 
-def get_unsettled_trades(
-    session: Session, model_name: str | None = None
-) -> list[LiveTrade]:
+def get_unsettled_trades(session: Session, model_name: str | None = None) -> list[LiveTrade]:
     """Return filled/open/LIVE trades that have no outcome yet."""
     stmt = select(LiveTrade).where(
         LiveTrade.status.in_(["filled", "open", "LIVE", "pending"]),
@@ -99,13 +93,9 @@ def get_unsettled_trades(
     return list(session.execute(stmt).scalars().all())
 
 
-def get_daily_pnl(
-    session: Session, model_name: str | None = None
-) -> float:
+def get_daily_pnl(session: Session, model_name: str | None = None) -> float:
     """Sum of settled P&L for today (UTC), only real trades (not dry run)."""
-    today_start = datetime.now(UTC).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
+    today_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     stmt = select(func.coalesce(func.sum(LiveTrade.pnl), 0.0)).where(
         LiveTrade.settled_at.isnot(None),
         LiveTrade.settled_at >= today_start,
@@ -116,9 +106,7 @@ def get_daily_pnl(
     return float(session.execute(stmt).scalar_one())
 
 
-def get_total_pnl(
-    session: Session, model_name: str | None = None
-) -> float:
+def get_total_pnl(session: Session, model_name: str | None = None) -> float:
     """Sum of all settled P&L, only real trades (not dry run)."""
     stmt = select(func.coalesce(func.sum(LiveTrade.pnl), 0.0)).where(
         LiveTrade.pnl.isnot(None),

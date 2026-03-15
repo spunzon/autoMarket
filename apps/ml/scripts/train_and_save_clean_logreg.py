@@ -6,6 +6,7 @@ Model name: sm5_logreg_clean
 
 Uso: docker compose exec ml-api python scripts/train_and_save_clean_logreg.py
 """
+
 from __future__ import annotations
 
 from datetime import timedelta

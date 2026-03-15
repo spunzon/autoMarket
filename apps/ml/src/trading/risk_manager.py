@@ -16,24 +16,14 @@ class RiskManager:
     """Enforces trading limits read from environment variables."""
 
     def __init__(self) -> None:
-        self.enabled = os.environ.get(
-            "LIVE_TRADING_ENABLED", "false"
-        ).lower() == "true"
-        self.daily_limit_usd = float(
-            os.environ.get("LIVE_TRADING_DAILY_LIMIT_USD", "50")
-        )
-        self.max_open_trades = int(
-            os.environ.get("LIVE_TRADING_MAX_OPEN_TRADES", "5")
-        )
-        self.max_bet_usd = float(
-            os.environ.get("LIVE_TRADING_MAX_BET_USD", "25")
-        )
+        self.enabled = os.environ.get("LIVE_TRADING_ENABLED", "false").lower() == "true"
+        self.daily_limit_usd = float(os.environ.get("LIVE_TRADING_DAILY_LIMIT_USD", "50"))
+        self.max_open_trades = int(os.environ.get("LIVE_TRADING_MAX_OPEN_TRADES", "5"))
+        self.max_bet_usd = float(os.environ.get("LIVE_TRADING_MAX_BET_USD", "25"))
         self._circuit_breaker_active = False
         self._circuit_breaker_reason: str | None = None
 
-    def can_place_trade(
-        self, session: Session, bet_size: float
-    ) -> tuple[bool, str]:
+    def can_place_trade(self, session: Session, bet_size: float) -> tuple[bool, str]:
         """Check all risk constraints. Returns (allowed, reason)."""
         if not self.enabled:
             return False, "LIVE_TRADING_ENABLED is false"
@@ -46,16 +36,11 @@ class RiskManager:
 
         daily_pnl = get_daily_pnl(session)
         if daily_pnl <= -self.daily_limit_usd:
-            return False, (
-                f"daily loss ${daily_pnl:.2f} hit limit "
-                f"-${self.daily_limit_usd:.2f}"
-            )
+            return False, (f"daily loss ${daily_pnl:.2f} hit limit -${self.daily_limit_usd:.2f}")
 
         open_trades = get_open_trades(session)
         if len(open_trades) >= self.max_open_trades:
-            return False, (
-                f"{len(open_trades)} open trades, max is {self.max_open_trades}"
-            )
+            return False, (f"{len(open_trades)} open trades, max is {self.max_open_trades}")
 
         return True, "ok"
 
@@ -67,9 +52,7 @@ class RiskManager:
         """Current risk metrics snapshot."""
         open_trades = get_open_trades(session)
         daily_pnl = get_daily_pnl(session)
-        total_exposure = sum(
-            (t.filled_size or t.requested_size) for t in open_trades
-        )
+        total_exposure = sum((t.filled_size or t.requested_size) for t in open_trades)
         return {
             "enabled": self.enabled,
             "circuit_breaker_active": self._circuit_breaker_active,

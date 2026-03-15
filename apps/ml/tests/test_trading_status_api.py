@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -33,7 +33,6 @@ class TestTradingStatusEmpty:
 
         # Override scalar_one_or_none for last_trade queries
         call_count = {"n": 0}
-        original_execute = mock_db.execute
 
         def smart_execute(stmt):
             call_count["n"] += 1
@@ -87,15 +86,17 @@ class TestTradingStatusWithData:
         # 8. paper win_rate 7d trades → [mock settled trades]
         # 9. live win_rate 7d trades → []
 
-        calls = iter([
-            50.0,    # paper total pnl
-            0.0,     # live total pnl
-            0,       # open live count
-            now,     # last paper trade
-            None,    # last live trade
-            15.0,    # paper pnl today
-            0.0,     # live pnl today
-        ])
+        calls = iter(
+            [
+                50.0,  # paper total pnl
+                0.0,  # live total pnl
+                0,  # open live count
+                now,  # last paper trade
+                None,  # last live trade
+                15.0,  # paper pnl today
+                0.0,  # live pnl today
+            ]
+        )
 
         settled_paper = [MagicMock(pnl=5.0), MagicMock(pnl=-2.0), MagicMock(pnl=3.0)]
 

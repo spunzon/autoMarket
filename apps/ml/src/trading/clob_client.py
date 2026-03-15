@@ -4,6 +4,7 @@ Wrapper over py-clob-client for Polymarket CLOB operations.
 Handles order placement, cancellation, status, and fills with error handling
 for rate limits, insufficient funds, and closed markets.
 """
+
 from __future__ import annotations
 
 import logging
@@ -58,7 +59,7 @@ def _build_client():
         CLOB_HOST,
         key=f"0x{signer.key.hex()}",
         chain_id=POLYGON_CHAIN_ID,
-        signature_type=2,           # GNOSIS_SAFE proxy wallet (most common)
+        signature_type=2,  # GNOSIS_SAFE proxy wallet (most common)
         funder=funder if funder else None,
     )
 
@@ -66,11 +67,15 @@ def _build_client():
         client.set_api_creds(
             client.create_or_derive_api_creds()
             if not api_key
-            else type("Creds", (), {
-                "api_key": api_key,
-                "api_secret": api_secret,
-                "api_passphrase": passphrase,
-            })()
+            else type(
+                "Creds",
+                (),
+                {
+                    "api_key": api_key,
+                    "api_secret": api_secret,
+                    "api_passphrase": passphrase,
+                },
+            )()
         )
     else:
         # Derive API creds from private key
@@ -166,6 +171,7 @@ def place_order(
 
     try:
         from py_clob_client.clob_types import OrderArgs
+
         # OrderArgs.size is in tokens (shares), not USDC.
         # Convert: size_tokens = size_usd / price, rounded to 2 decimal places.
         size_tokens = round(size / price, 2)

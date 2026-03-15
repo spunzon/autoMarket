@@ -48,9 +48,7 @@ def get_paper_stats(session) -> dict:
     win_rate = len(wins) / len(today_trades) if today_trades else 0.0
 
     # Total bankroll
-    total_pnl_stmt = select(
-        func.coalesce(func.sum(PaperTrade.pnl), 0.0)
-    ).where(
+    total_pnl_stmt = select(func.coalesce(func.sum(PaperTrade.pnl), 0.0)).where(
         PaperTrade.model_name == MODEL_NAME,
         PaperTrade.pnl.isnot(None),
     )
@@ -83,9 +81,7 @@ def get_live_stats(session) -> dict:
     win_rate = len(wins) / len(today_trades) if today_trades else 0.0
 
     # Live bankroll (total settled P&L of real trades)
-    total_pnl_stmt = select(
-        func.coalesce(func.sum(LiveTrade.pnl), 0.0)
-    ).where(
+    total_pnl_stmt = select(func.coalesce(func.sum(LiveTrade.pnl), 0.0)).where(
         LiveTrade.model_name == MODEL_NAME,
         LiveTrade.pnl.isnot(None),
         LiveTrade.is_dry_run.is_(False),
@@ -144,28 +140,33 @@ def generate_summary() -> str:
         ]
 
         if live["trades"] > 0:
-            lines.extend([
-                "*Live Trading:*",
-                f"  Trades: {live['trades']} (W: {live['wins']})",
-                f"  Win rate: {live['win_rate']:.1%}",
-                f"  P&L today: ${live['pnl_today']:+.2f}",
-                f"  Bankroll: ${live['bankroll']:.2f}",
-                "",
-            ])
+            lines.extend(
+                [
+                    "*Live Trading:*",
+                    f"  Trades: {live['trades']} (W: {live['wins']})",
+                    f"  Win rate: {live['win_rate']:.1%}",
+                    f"  P&L today: ${live['pnl_today']:+.2f}",
+                    f"  Bankroll: ${live['bankroll']:.2f}",
+                    "",
+                ]
+            )
         else:
-            lines.extend([
-                "*Live Trading:* inactive",
-                "",
-            ])
+            lines.extend(
+                [
+                    "*Live Trading:* inactive",
+                    "",
+                ]
+            )
 
         # Backtest comparison
         pnl_vs_backtest = total_pnl - BACKTEST_DAILY_PNL
-        lines.extend([
-            f"*Total P&L today:* ${total_pnl:+.2f}",
-            f"*vs Backtest expected:* ${BACKTEST_DAILY_PNL:.0f}/day"
-            f" ({pnl_vs_backtest:+.2f})",
-            "",
-        ])
+        lines.extend(
+            [
+                f"*Total P&L today:* ${total_pnl:+.2f}",
+                f"*vs Backtest expected:* ${BACKTEST_DAILY_PNL:.0f}/day ({pnl_vs_backtest:+.2f})",
+                "",
+            ]
+        )
 
         # Model drift
         if auc is not None:

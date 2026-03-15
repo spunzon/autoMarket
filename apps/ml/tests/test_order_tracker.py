@@ -99,12 +99,8 @@ class TestGetOpenTrades:
         assert len(result) == 2
 
     def test_filter_by_model(self, db_session: Session):
-        insert_live_trade(
-            db_session, _sample_order("o1", model_name="model_a", status="open")
-        )
-        insert_live_trade(
-            db_session, _sample_order("o2", model_name="model_b", status="open")
-        )
+        insert_live_trade(db_session, _sample_order("o1", model_name="model_a", status="open"))
+        insert_live_trade(db_session, _sample_order("o2", model_name="model_b", status="open"))
         result = get_open_trades(db_session, model_name="model_a")
         assert len(result) == 1
 
@@ -133,15 +129,11 @@ class TestGetDailyPnl:
 
     def test_sums_only_real_trades(self, db_session: Session):
         # Dry run trade — should be excluded
-        tid1 = insert_live_trade(
-            db_session, _sample_order("o1", is_dry_run=True, status="filled")
-        )
+        tid1 = insert_live_trade(db_session, _sample_order("o1", is_dry_run=True, status="filled"))
         settle_live_trade(db_session, tid1, outcome=1, pnl=10.0)
 
         # Real trade — should be included
-        tid2 = insert_live_trade(
-            db_session, _sample_order("o2", is_dry_run=False, status="filled")
-        )
+        tid2 = insert_live_trade(db_session, _sample_order("o2", is_dry_run=False, status="filled"))
         settle_live_trade(db_session, tid2, outcome=1, pnl=5.0)
 
         assert get_daily_pnl(db_session) == 5.0
@@ -152,21 +144,15 @@ class TestGetTotalPnl:
         assert get_total_pnl(db_session) == 0.0
 
     def test_sums_all_real_settled(self, db_session: Session):
-        tid1 = insert_live_trade(
-            db_session, _sample_order("o1", is_dry_run=False, status="filled")
-        )
+        tid1 = insert_live_trade(db_session, _sample_order("o1", is_dry_run=False, status="filled"))
         settle_live_trade(db_session, tid1, outcome=1, pnl=10.0)
 
-        tid2 = insert_live_trade(
-            db_session, _sample_order("o2", is_dry_run=False, status="filled")
-        )
+        tid2 = insert_live_trade(db_session, _sample_order("o2", is_dry_run=False, status="filled"))
         settle_live_trade(db_session, tid2, outcome=0, pnl=-3.0)
 
         assert get_total_pnl(db_session) == 7.0
 
     def test_excludes_dry_run(self, db_session: Session):
-        tid = insert_live_trade(
-            db_session, _sample_order("o1", is_dry_run=True, status="filled")
-        )
+        tid = insert_live_trade(db_session, _sample_order("o1", is_dry_run=True, status="filled"))
         settle_live_trade(db_session, tid, outcome=1, pnl=99.0)
         assert get_total_pnl(db_session) == 0.0

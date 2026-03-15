@@ -28,6 +28,12 @@ from src.data.db.queries_extra import (  # noqa: F401 — re-exports
     upsert_long_short,
     upsert_open_interest,
 )
+from src.data.db.queries_new_data import (  # noqa: F401 — re-exports
+    get_deribit_options,
+    get_orderbook,
+    insert_deribit_options,
+    insert_orderbook,
+)
 from src.data.schemas import (
     FundingRateData,
     OHLCVData,

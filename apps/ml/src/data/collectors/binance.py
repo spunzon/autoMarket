@@ -25,7 +25,10 @@ from tenacity import (
     wait_exponential,
 )
 
-from src.data.collectors.binance_derivatives import BinanceDerivativesMixin
+from src.data.collectors.binance_derivatives import (
+    FUTURES_BASE_URL,
+    BinanceDerivativesMixin,
+)
 from src.data.schemas import OHLCVData
 
 logger = logging.getLogger(__name__)
@@ -115,6 +118,41 @@ class BinanceCollector(BinanceDerivativesMixin):
 
         data = resp.json()
         return [_parse_kline(k, self.symbol, interval) for k in data]
+
+    @retry(
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=1, max=10),
+        retry=retry_if_exception_type((httpx.HTTPStatusError, httpx.TransportError)),
+        reraise=True,
+    )
+    async def fetch_perp_klines(
+        self,
+        interval: str = "5m",
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
+        limit: int = MAX_KLINES_PER_REQUEST,
+    ) -> list[OHLCVData]:
+        """Fetch perpetual futures klines from fapi.binance.com.
+
+        Returns OHLCVData with symbol='BTCUSDT_PERP'.
+        """
+        params: dict[str, Any] = {
+            "symbol": self.symbol,
+            "interval": interval,
+            "limit": min(limit, MAX_KLINES_PER_REQUEST),
+        }
+        if start_time:
+            params["startTime"] = _ms(start_time)
+        if end_time:
+            params["endTime"] = _ms(end_time)
+
+        async with httpx.AsyncClient(timeout=self.timeout) as client:
+            resp = await client.get(f"{FUTURES_BASE_URL}/fapi/v1/klines", params=params)
+            resp.raise_for_status()
+
+        data = resp.json()
+        perp_symbol = f"{self.symbol}_PERP"
+        return [_parse_kline(k, perp_symbol, interval) for k in data]
 
     async def fetch_klines_paginated(
         self,

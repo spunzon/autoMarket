@@ -92,9 +92,7 @@ class TestCanPlaceTrade:
 
     def test_max_open_trades_reached(self, db_session: Session):
         for i in range(3):
-            insert_live_trade(
-                db_session, _sample_order(f"open-{i}", status="pending")
-            )
+            insert_live_trade(db_session, _sample_order(f"open-{i}", status="pending"))
         with patch.dict(os.environ, _ENABLED_ENV, clear=False):
             rm = RiskManager()
         ok, reason = rm.can_place_trade(db_session, 10.0)

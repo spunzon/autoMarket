@@ -1,4 +1,5 @@
 """Logistic Regression predictor — limpio, anti-leakage."""
+
 from __future__ import annotations
 
 import pickle
@@ -31,10 +32,12 @@ class LogRegPredictor(BasePredictor):
 
     def fit(self, X: np.ndarray, y: np.ndarray, feature_names: list[str] | None = None) -> None:
         self._feature_names = feature_names or [f"f{i}" for i in range(X.shape[1])]
-        self._pipeline = Pipeline([
-            ("scaler", StandardScaler()),
-            ("clf", LogisticRegression(max_iter=1000, C=self._C, random_state=42)),
-        ])
+        self._pipeline = Pipeline(
+            [
+                ("scaler", StandardScaler()),
+                ("clf", LogisticRegression(max_iter=1000, C=self._C, random_state=42)),
+            ]
+        )
         self._pipeline.fit(X, y)
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
@@ -45,12 +48,15 @@ class LogRegPredictor(BasePredictor):
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         with open(path, "wb") as f:
-            pickle.dump({
-                "pipeline": self._pipeline,
-                "feature_names": self._feature_names,
-                "model_name_override": self._model_name_override,
-                "C": self._C,
-            }, f)
+            pickle.dump(
+                {
+                    "pipeline": self._pipeline,
+                    "feature_names": self._feature_names,
+                    "model_name_override": self._model_name_override,
+                    "C": self._C,
+                },
+                f,
+            )
 
     @classmethod
     def load(cls, path: Path) -> LogRegPredictor:
@@ -67,4 +73,4 @@ class LogRegPredictor(BasePredictor):
         clf = self._pipeline.named_steps["clf"]
         coefs = np.abs(clf.coef_[0])
         total = coefs.sum() or 1.0
-        return {n: float(v / total) for n, v in zip(self._feature_names, coefs)}
+        return {n: float(v / total) for n, v in zip(self._feature_names, coefs, strict=False)}

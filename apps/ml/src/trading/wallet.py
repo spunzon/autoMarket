@@ -3,6 +3,7 @@ Wallet management for Polymarket trading.
 
 Reads POLYMARKET_PRIVATE_KEY from environment. Never logs or writes the key to disk.
 """
+
 from __future__ import annotations
 
 import logging
@@ -77,9 +78,7 @@ def get_usdc_balance() -> float:
             "type": "function",
         }
     ]
-    usdc = w3.eth.contract(
-        address=Web3.to_checksum_address(USDC_ADDRESS), abi=erc20_abi
-    )
+    usdc = w3.eth.contract(address=Web3.to_checksum_address(USDC_ADDRESS), abi=erc20_abi)
     raw_balance = usdc.functions.balanceOf(signer.address).call()
     return raw_balance / 1e6
 
@@ -108,9 +107,7 @@ def get_usdc_allowance() -> float:
             "type": "function",
         }
     ]
-    usdc = w3.eth.contract(
-        address=Web3.to_checksum_address(USDC_ADDRESS), abi=erc20_abi
-    )
+    usdc = w3.eth.contract(address=Web3.to_checksum_address(USDC_ADDRESS), abi=erc20_abi)
     raw = usdc.functions.allowance(
         signer.address, Web3.to_checksum_address(CTF_EXCHANGE_ADDRESS)
     ).call()

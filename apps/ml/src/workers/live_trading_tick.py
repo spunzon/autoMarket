@@ -19,7 +19,6 @@ from datetime import UTC, datetime
 from sqlalchemy import text as sqlt
 from sqlalchemy.orm import Session
 
-from src.data.db.paper_trade_queries import trade_exists
 from src.data.db.session import SessionLocal
 from src.models.logreg import LogRegPredictor
 from src.models.registry import load_active_model
@@ -59,8 +58,10 @@ def _is_live_enabled() -> bool:
 def _get_bankroll(_db: Session) -> float:
     """Return actual USDC balance from on-chain wallet via CLOB API."""
     try:
-        from src.trading import clob_client
         from py_clob_client.clob_types import AssetType, BalanceAllowanceParams
+
+        from src.trading import clob_client
+
         client = clob_client.get_client()
         params = BalanceAllowanceParams(asset_type=AssetType.COLLATERAL)
         result = client.get_balance_allowance(params=params)
@@ -71,10 +72,13 @@ def _get_bankroll(_db: Session) -> float:
         return balance if balance > 0 else STARTING_BANKROLL
     except Exception as exc:
         log.warning("[live_tick] Could not fetch on-chain balance: %s — using fallback", exc)
-        row = _db.execute(sqlt(
-            "SELECT COALESCE(:s + SUM(pnl), :s) FROM live_trades "
-            "WHERE is_dry_run = false AND settled_at IS NOT NULL"
-        ), {"m": MODEL_NAME, "s": STARTING_BANKROLL}).fetchone()
+        row = _db.execute(
+            sqlt(
+                "SELECT COALESCE(:s + SUM(pnl), :s) FROM live_trades "
+                "WHERE is_dry_run = false AND settled_at IS NOT NULL"
+            ),
+            {"m": MODEL_NAME, "s": STARTING_BANKROLL},
+        ).fetchone()
         return float(row[0]) if row else STARTING_BANKROLL
 
 
@@ -92,10 +96,9 @@ def _load_model() -> LogRegPredictor | None:
 def _fetch_outcome_from_clob(condition_id: str) -> int | None:
     """Query CLOB API directly for market outcome. Returns 1 (Up) / 0 (Down) / None."""
     import httpx
+
     try:
-        resp = httpx.get(
-            f"https://clob.polymarket.com/markets/{condition_id}", timeout=5
-        )
+        resp = httpx.get(f"https://clob.polymarket.com/markets/{condition_id}", timeout=5)
         resp.raise_for_status()
         market = resp.json()
         if not market.get("closed"):
@@ -127,21 +130,21 @@ def _settle_resolved(db: Session, notifier: TelegramNotifier) -> int:
 
         # Fallback to snapshot DB if CLOB didn't return result
         if outcome is None:
-            row = db.execute(sqlt(
-                "SELECT outcome FROM polymarket_market_snapshots "
-                "WHERE condition_id=:cid AND series_id=:sid "
-                "AND outcome IS NOT NULL LIMIT 1"
-            ), {"cid": str(trade.condition_id), "sid": SERIES_ID}).fetchone()
+            row = db.execute(
+                sqlt(
+                    "SELECT outcome FROM polymarket_market_snapshots "
+                    "WHERE condition_id=:cid AND series_id=:sid "
+                    "AND outcome IS NOT NULL LIMIT 1"
+                ),
+                {"cid": str(trade.condition_id), "sid": SERIES_ID},
+            ).fetchone()
             if row is None:
                 continue
             outcome = int(row[0])
         direction = str(trade.direction)
         entry_price = float(trade.entry_price)
         bet_size = float(trade.requested_size)
-        won = (
-            (direction == "up" and outcome == 1)
-            or (direction == "down" and outcome == 0)
-        )
+        won = (direction == "up" and outcome == 1) or (direction == "down" and outcome == 0)
         if won:
             gross = bet_size * ((1.0 / entry_price) - 1)
             pnl = gross * (1 - FEE_PCT)
@@ -150,11 +153,13 @@ def _settle_resolved(db: Session, notifier: TelegramNotifier) -> int:
         settle_live_trade(db, str(trade.id), outcome, pnl)
         settled_count += 1
         if not trade.is_dry_run:
-            notifier.notify_settlement({
-                "condition_id": trade.condition_id,
-                "pnl": pnl,
-                "outcome": outcome,
-            })
+            notifier.notify_settlement(
+                {
+                    "condition_id": trade.condition_id,
+                    "pnl": pnl,
+                    "outcome": outcome,
+                }
+            )
     return settled_count
 
 
@@ -183,8 +188,11 @@ def _update_open_fills(db: Session) -> None:
 
 
 def _place_trades(
-    db: Session, notifier: TelegramNotifier, risk_mgr: RiskManager,
-    model: LogRegPredictor, live_enabled: bool,
+    db: Session,
+    notifier: TelegramNotifier,
+    risk_mgr: RiskManager,
+    model: LogRegPredictor,
+    live_enabled: bool,
 ) -> int:
     """Detect markets in window, predict, size, and place/dry-run trades."""
     bankroll = _get_bankroll(db)
@@ -198,9 +206,10 @@ def _place_trades(
     for market in markets:
         cid = market["condition_id"]
         # Dedup: skip if live trade already exists for this market
-        existing = db.execute(sqlt(
-            "SELECT 1 FROM live_trades WHERE condition_id=:cid AND model_name=:m LIMIT 1"
-        ), {"cid": cid, "m": MODEL_NAME}).fetchone()
+        existing = db.execute(
+            sqlt("SELECT 1 FROM live_trades WHERE condition_id=:cid AND model_name=:m LIMIT 1"),
+            {"cid": cid, "m": MODEL_NAME},
+        ).fetchone()
         if existing:
             continue
 
@@ -221,7 +230,11 @@ def _place_trades(
         entry_price_raw = clob_price if clob_price else market["up_price"]
 
         result = compute_bet(
-            model_prob, entry_price_raw, volume, bankroll, max_bet_hard=MAX_BET_HARD,
+            model_prob,
+            entry_price_raw,
+            volume,
+            bankroll,
+            max_bet_hard=MAX_BET_HARD,
         )
         if result is None:
             continue
@@ -244,16 +257,27 @@ def _place_trades(
             trade_token_id = up_token_id if direction == "up" else down_token_id
             try:
                 from src.trading import clob_client
+
                 order_id = clob_client.place_order(trade_token_id, "BUY", actual_price, bet_size)
-                log.info("[live_tick] Order placed: %s %s p=%.3f bet=$%.2f edge=%.3f",
-                         cid[:8], direction, actual_price, bet_size, edge)
+                log.info(
+                    "[live_tick] Order placed: %s %s p=%.3f bet=$%.2f edge=%.3f",
+                    cid[:8],
+                    direction,
+                    actual_price,
+                    bet_size,
+                    edge,
+                )
             except Exception as e:
                 log.exception("[live_tick] CLOB order failed for %s: %s", cid[:8], e)
                 continue
         else:
             log.info(
                 "[live_tick] DRY RUN: would place %s %s p=%.3f bet=$%.2f edge=%.3f",
-                cid[:8], direction, model_prob, bet_size, edge,
+                cid[:8],
+                direction,
+                model_prob,
+                bet_size,
+                edge,
             )
 
         trade_data = {

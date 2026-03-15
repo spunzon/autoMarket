@@ -32,6 +32,7 @@ class TradingStatusResponse(BaseModel):
 
 def _is_live_enabled() -> bool:
     import os
+
     return os.environ.get("LIVE_TRADING_ENABLED", "false").lower() == "true"
 
 
@@ -83,20 +84,14 @@ def _win_rate_7d(session: Session, is_paper: bool) -> float | None:
 def trading_status(db: Session = Depends(get_db)):
     """Current trading system status (paper + live)."""
     # Paper bankroll
-    paper_total = select(
-        func.coalesce(func.sum(PaperTrade.pnl), 0.0)
-    ).where(
+    paper_total = select(func.coalesce(func.sum(PaperTrade.pnl), 0.0)).where(
         PaperTrade.model_name == MODEL_NAME,
         PaperTrade.pnl.isnot(None),
     )
-    paper_bankroll = STARTING_PAPER_BANKROLL + float(
-        db.execute(paper_total).scalar_one()
-    )
+    paper_bankroll = STARTING_PAPER_BANKROLL + float(db.execute(paper_total).scalar_one())
 
     # Live bankroll
-    live_total = select(
-        func.coalesce(func.sum(LiveTrade.pnl), 0.0)
-    ).where(
+    live_total = select(func.coalesce(func.sum(LiveTrade.pnl), 0.0)).where(
         LiveTrade.model_name == MODEL_NAME,
         LiveTrade.pnl.isnot(None),
         LiveTrade.is_dry_run.is_(False),
@@ -105,7 +100,9 @@ def trading_status(db: Session = Depends(get_db)):
 
     # Open live trades
     open_count = db.execute(
-        select(func.count()).select_from(LiveTrade).where(
+        select(func.count())
+        .select_from(LiveTrade)
+        .where(
             LiveTrade.status.in_(["pending", "open"]),
             LiveTrade.is_dry_run.is_(False),
         )

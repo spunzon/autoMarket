@@ -37,8 +37,10 @@ class TestWalletIsConfigured:
 
 class TestGetPrivateKey:
     def test_raises_when_not_set(self):
-        with patch.dict(os.environ, {"POLYMARKET_PRIVATE_KEY": ""}, clear=False), \
-             pytest.raises(WalletNotConfiguredError):
+        with (
+            patch.dict(os.environ, {"POLYMARKET_PRIVATE_KEY": ""}, clear=False),
+            pytest.raises(WalletNotConfiguredError),
+        ):
             _get_private_key()
 
     def test_strips_0x_prefix(self):

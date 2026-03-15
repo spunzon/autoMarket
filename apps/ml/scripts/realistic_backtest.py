@@ -33,23 +33,25 @@ from src.features.smart_money_5m_loader import (
 )
 
 # ── Parámetros de simulación ──────────────────────────────────────────────────
-STARTING_BANKROLL     = 1_000.0   # $ virtuales
-KELLY_FRACTION        = 0.25      # Kelly fraccional
-MAX_POSITION_PCT      = 0.10      # máx 10% bankroll por trade
-EDGE_THRESHOLD        = 0.03      # edge mínimo para entrar (3%)
-FEE_PCT               = 0.02      # 2% sobre ganancias (taker fee)
-MAX_VOL_FRACTION      = 0.15      # máx 15% del volumen pre-apertura
-MARKET_IMPACT_THRESH  = 0.10      # si bet > 10% volumen, penalizar spread
-MARKET_IMPACT_SPREAD  = 0.015     # penalización precio: +1.5% sobre precio
-MIN_BET               = 0.50      # mínimo $ por trade
-MAX_BET_HARD          = 50.0      # techo absoluto por trade
-WALK_TRAIN_SIZE       = 864       # tamaño ventana entrenamiento walk-forward
-WALK_TEST_SIZE        = 288       # tamaño ventana test
+STARTING_BANKROLL = 1_000.0  # $ virtuales
+KELLY_FRACTION = 0.25  # Kelly fraccional
+MAX_POSITION_PCT = 0.10  # máx 10% bankroll por trade
+EDGE_THRESHOLD = 0.03  # edge mínimo para entrar (3%)
+FEE_PCT = 0.02  # 2% sobre ganancias (taker fee)
+MAX_VOL_FRACTION = 0.15  # máx 15% del volumen pre-apertura
+MARKET_IMPACT_THRESH = 0.10  # si bet > 10% volumen, penalizar spread
+MARKET_IMPACT_SPREAD = 0.015  # penalización precio: +1.5% sobre precio
+MIN_BET = 0.50  # mínimo $ por trade
+MAX_BET_HARD = 50.0  # techo absoluto por trade
+WALK_TRAIN_SIZE = 864  # tamaño ventana entrenamiento walk-forward
+WALK_TEST_SIZE = 288  # tamaño ventana test
 
 # Features limpias (Config C_full sin PnL de traders)
 PNL_FEATURES = {
-    "sm5_pnl_weighted_lean", "sm5_avg_pnl_up",
-    "sm5_avg_pnl_down", "sm5_pnl_divergence",
+    "sm5_pnl_weighted_lean",
+    "sm5_avg_pnl_up",
+    "sm5_avg_pnl_down",
+    "sm5_pnl_divergence",
 }
 
 
@@ -57,12 +59,12 @@ PNL_FEATURES = {
 class Trade:
     market_id: str
     direction: Literal["up", "down"]
-    model_prob: float      # probabilidad del modelo
-    entry_price: float     # precio pagado (incluyendo spread)
-    bet_size: float        # $ apostados
+    model_prob: float  # probabilidad del modelo
+    entry_price: float  # precio pagado (incluyendo spread)
+    bet_size: float  # $ apostados
     edge: float
     volume_at_entry: float
-    outcome: int           # 1=Up, 0=Down ganó
+    outcome: int  # 1=Up, 0=Down ganó
     pnl: float
     fee: float
 
@@ -73,27 +75,34 @@ class SimResult:
     bankroll_history: list[float] = field(default_factory=list)
 
     @property
-    def n_trades(self): return len(self.trades)
+    def n_trades(self):
+        return len(self.trades)
 
     @property
-    def wins(self): return sum(1 for t in self.trades if t.pnl > 0)
+    def wins(self):
+        return sum(1 for t in self.trades if t.pnl > 0)
 
     @property
-    def total_pnl(self): return sum(t.pnl for t in self.trades)
+    def total_pnl(self):
+        return sum(t.pnl for t in self.trades)
 
     @property
-    def total_fees(self): return sum(t.fee for t in self.trades)
+    def total_fees(self):
+        return sum(t.fee for t in self.trades)
 
     @property
-    def win_rate(self): return self.wins / self.n_trades if self.n_trades else 0
+    def win_rate(self):
+        return self.wins / self.n_trades if self.n_trades else 0
 
     @property
-    def avg_bet(self): return np.mean([t.bet_size for t in self.trades]) if self.trades else 0
+    def avg_bet(self):
+        return np.mean([t.bet_size for t in self.trades]) if self.trades else 0
 
     @property
     def max_drawdown(self):
         hist = self.bankroll_history
-        if not hist: return 0
+        if not hist:
+            return 0
         peak = hist[0]
         dd = 0
         for v in hist:
@@ -216,10 +225,12 @@ def run_backtest(X: np.ndarray, y: np.ndarray, bundles, preopen_vols: dict) -> S
         test_bundles = bundles[fold_start:fold_end]
 
         # Entrenar modelo limpio
-        model = Pipeline([
-            ("scaler", StandardScaler()),
-            ("clf", LogisticRegression(max_iter=1000, C=1.0)),
-        ])
+        model = Pipeline(
+            [
+                ("scaler", StandardScaler()),
+                ("clf", LogisticRegression(max_iter=1000, C=1.0)),
+            ]
+        )
         model.fit(X_train, y_train)
         probs = model.predict_proba(X_test)[:, 1]
 
@@ -281,13 +292,17 @@ def print_results(sim: SimResult):
     print(f"  Mínimo: ${min(bets):.2f}")
     print(f"  Mediana: ${np.median(bets):.2f}")
     print(f"  Máximo: ${max(bets):.2f}")
-    print(f"  % limitados por volumen: {sum(1 for t in sim.trades if t.volume_at_entry > 0 and t.bet_size >= t.volume_at_entry * MAX_VOL_FRACTION * 0.99) / sim.n_trades:.1%}")
+    print(
+        f"  % limitados por volumen: {sum(1 for t in sim.trades if t.volume_at_entry > 0 and t.bet_size >= t.volume_at_entry * MAX_VOL_FRACTION * 0.99) / sim.n_trades:.1%}"
+    )
 
     # Escalabilidad
     print("\nEscalabilidad (estimado):")
     for bankroll_mult in [1, 5, 10, 50]:
         scaled_pnl = pnl_per_day * bankroll_mult  # limitado por volumen, no por bankroll
-        print(f"  Bankroll ${STARTING_BANKROLL * bankroll_mult:,.0f} → ${scaled_pnl:.0f}/día (limitado por liquidez del mercado)")
+        print(
+            f"  Bankroll ${STARTING_BANKROLL * bankroll_mult:,.0f} → ${scaled_pnl:.0f}/día (limitado por liquidez del mercado)"
+        )
 
     print("=" * 60)
 
@@ -322,7 +337,7 @@ def main():
     # Bankroll evolution (últimos puntos)
     hist = sim.bankroll_history
     if len(hist) > 10:
-        checkpoints = np.linspace(0, len(hist)-1, min(10, len(hist)), dtype=int)
+        checkpoints = np.linspace(0, len(hist) - 1, min(10, len(hist)), dtype=int)
         print("\nEvolución del bankroll:")
         for i, idx in enumerate(checkpoints):
             pct_through = idx / len(hist)

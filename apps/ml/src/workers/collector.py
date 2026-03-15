@@ -27,25 +27,25 @@ from src.data.db.queries import (
     upsert_polymarket,
 )
 from src.data.db.session import SessionLocal
+from src.workers.collector_new_data import collect_new_data
+from src.workers.live_trading_tick import run_tick as _live_trading_tick_sync
 from src.workers.paper_trading_tick import paper_trading_tick
 from src.workers.premarket_1h_paper_trading_tick import premarket_1h_paper_trading_tick
 from src.workers.premarket_paper_trading_tick import premarket_paper_trading_tick
-from src.workers.live_trading_tick import run_tick as _live_trading_tick_sync
 from src.workers.realistic_paper_trading_tick import run_tick as _realistic_pt_sync
+from src.workers.smart_money_5m_tick import smart_money_5m_tick
+from src.workers.smart_money_tick import smart_money_tick
 
 
 async def live_trading_tick() -> None:
     """Async wrapper for sync live trading tick."""
-    import asyncio
     await asyncio.get_event_loop().run_in_executor(None, _live_trading_tick_sync)
 
 
 async def realistic_paper_trading_tick() -> None:
     """Async wrapper for sync realistic paper trading tick."""
-    import asyncio
     await asyncio.get_event_loop().run_in_executor(None, _realistic_pt_sync)
-from src.workers.smart_money_5m_tick import smart_money_5m_tick
-from src.workers.smart_money_tick import smart_money_tick
+
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +166,9 @@ async def collect_tick() -> None:
         logger.info("Open interest: upserted")
     except Exception:
         logger.exception("Failed to collect open interest")
+
+    # -- EXP-018: perp klines, orderbook, liquidations, deribit --------
+    await collect_new_data(btc_collector, now, start, _report_tick)
 
     # -- Polymarket ----------------------------------------------------
     try:

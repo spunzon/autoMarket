@@ -207,13 +207,13 @@ def build_feature_matrix(
     skipped = 0
 
     # Features excluded due to temporal leakage in trader PnL stats
-    PNL_FEATURES = {
+    pnl_features = {
         "sm5_pnl_weighted_lean",
         "sm5_avg_pnl_up",
         "sm5_avg_pnl_down",
         "sm5_pnl_divergence",
     }
-    clean_feature_names = [f for f in FEATURE_NAMES if f not in PNL_FEATURES]
+    clean_feature_names = [f for f in FEATURE_NAMES if f not in pnl_features]
 
     for bundle in bundles:
         if not bundle.snapshots:

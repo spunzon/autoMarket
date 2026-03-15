@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import math
 from datetime import UTC, datetime, timedelta
 
 import numpy as np
@@ -22,8 +21,10 @@ log = logging.getLogger(__name__)
 
 SERIES_ID = "10684"
 EXCLUDED = {
-    "sm5_pnl_weighted_lean", "sm5_avg_pnl_up",
-    "sm5_avg_pnl_down", "sm5_pnl_divergence",
+    "sm5_pnl_weighted_lean",
+    "sm5_avg_pnl_up",
+    "sm5_avg_pnl_down",
+    "sm5_pnl_divergence",
 }
 CLEAN_FEATURES = [f for f in FEATURE_NAMES if f not in EXCLUDED]
 
@@ -31,14 +32,19 @@ CLEAN_FEATURES = [f for f in FEATURE_NAMES if f not in EXCLUDED]
 def get_outcome_token_ids(condition_id: str) -> tuple[str, str] | None:
     """Fetch (up_token_id, down_token_id) from CLOB API for a condition_id."""
     import requests as _req
+
     try:
         url = f"https://clob.polymarket.com/markets/{condition_id}"
         r = _req.get(url, timeout=5)
         r.raise_for_status()
         data = r.json()
         tokens = data.get("tokens", [])
-        up_token = next((t["token_id"] for t in tokens if t.get("outcome", "").lower() == "up"), None)
-        down_token = next((t["token_id"] for t in tokens if t.get("outcome", "").lower() == "down"), None)
+        up_token = next(
+            (t["token_id"] for t in tokens if t.get("outcome", "").lower() == "up"), None
+        )
+        down_token = next(
+            (t["token_id"] for t in tokens if t.get("outcome", "").lower() == "down"), None
+        )
         if up_token and down_token:
             return str(up_token), str(down_token)
     except Exception as e:
@@ -47,13 +53,16 @@ def get_outcome_token_ids(condition_id: str) -> tuple[str, str] | None:
 
 
 def fetch_active_markets(
-    db: Session, window_min: int = 6, window_max: int = 14,
+    db: Session,
+    window_min: int = 6,
+    window_max: int = 14,
 ) -> list[dict]:
     """Markets closing in window_min - window_max minutes."""
     now = datetime.now(UTC)
     lo = now + timedelta(minutes=window_min)
     hi = now + timedelta(minutes=window_max)
-    rows = db.execute(sqlt("""
+    rows = db.execute(
+        sqlt("""
         SELECT DISTINCT ON (condition_id)
             condition_id, end_date,
             CAST(up_price AS float) as up_price,
@@ -66,30 +75,35 @@ def fetch_active_markets(
           AND end_date BETWEEN :lo AND :hi
           AND outcome IS NULL
         ORDER BY condition_id, snapshot_time DESC
-    """), {"sid": SERIES_ID, "lo": lo, "hi": hi}).fetchall()
+    """),
+        {"sid": SERIES_ID, "lo": lo, "hi": hi},
+    ).fetchall()
     return [dict(r._mapping) for r in rows]
 
 
 def fetch_holders(db: Session, snapshot_id: int) -> list[dict]:
-    rows = db.execute(sqlt("""
+    rows = db.execute(
+        sqlt("""
         SELECT wallet, outcome_index, amount
         FROM polymarket_holder_snapshots
         WHERE snapshot_id = :sid
-    """), {"sid": snapshot_id}).fetchall()
-    return [
-        {"wallet": r[0], "outcome_index": r[1], "amount": float(r[2])}
-        for r in rows
-    ]
+    """),
+        {"sid": snapshot_id},
+    ).fetchall()
+    return [{"wallet": r[0], "outcome_index": r[1], "amount": float(r[2])} for r in rows]
 
 
 def fetch_trader_stats(db: Session, wallets: list[str]) -> dict:
     if not wallets:
         return {}
-    rows = db.execute(sqlt("""
+    rows = db.execute(
+        sqlt("""
         SELECT wallet, pnl, vol, rank, verified_badge
         FROM polymarket_trader_stats
         WHERE wallet = ANY(:w)
-    """), {"w": wallets}).fetchall()
+    """),
+        {"w": wallets},
+    ).fetchall()
     return {
         r[0]: {
             "pnl": float(r[1]) if r[1] else None,
@@ -103,12 +117,16 @@ def fetch_trader_stats(db: Session, wallets: list[str]) -> dict:
 
 def fetch_btc_klines(db: Session, end_time: datetime):
     import pandas as pd
-    rows = db.execute(sqlt("""
+
+    rows = db.execute(
+        sqlt("""
         SELECT timestamp, close, volume FROM raw_klines
         WHERE symbol='BTCUSDT' AND interval='5m'
           AND timestamp <= :t
         ORDER BY timestamp DESC LIMIT 20
-    """), {"t": end_time}).fetchall()
+    """),
+        {"t": end_time},
+    ).fetchall()
     if not rows:
         return pd.DataFrame(columns=["timestamp", "close", "volume"])
     df = pd.DataFrame(rows, columns=["timestamp", "close", "volume"])
@@ -120,9 +138,11 @@ def try_clob_price(condition_id: str) -> float | None:
     try:
         import json
         import urllib.request
+
         url = f"https://clob.polymarket.com/book?token_id={condition_id}"
         req = urllib.request.Request(
-            url, headers={"User-Agent": "automarket/1.0"},
+            url,
+            headers={"User-Agent": "automarket/1.0"},
         )
         with urllib.request.urlopen(req, timeout=3) as r:
             data = json.loads(r.read())
@@ -136,13 +156,16 @@ def try_clob_price(condition_id: str) -> float | None:
 
 def fetch_prev_snapshot(db: Session, condition_id: str, current_snapshot_id: int) -> dict | None:
     """Fetch the snapshot immediately before current_snapshot_id for a given market."""
-    row = db.execute(sqlt("""
+    row = db.execute(
+        sqlt("""
         SELECT id, up_price, volume
         FROM polymarket_market_snapshots
         WHERE condition_id = :cid
           AND id < :sid
         ORDER BY id DESC LIMIT 1
-    """), {"cid": condition_id, "sid": current_snapshot_id}).fetchone()
+    """),
+        {"cid": condition_id, "sid": current_snapshot_id},
+    ).fetchone()
     if row is None:
         return None
     return {"id": row[0], "up_price": float(row[1]), "volume": float(row[2] or 0)}
@@ -154,7 +177,10 @@ def fetch_prev_holders(db: Session, snapshot_id: int) -> list[dict]:
 
 
 def compute_features(
-    market: dict, holders: list[dict], trader_stats: dict, klines,
+    market: dict,
+    holders: list[dict],
+    trader_stats: dict,
+    klines,
     db: Session | None = None,
 ) -> np.ndarray | None:
     """Compute clean feature vector for a market."""
@@ -162,9 +188,13 @@ def compute_features(
         return None
     feats: dict = {}
     feats.update(compute_holder_features(holders, trader_stats))
-    feats.update(compute_market_features(
-        market["up_price"], market["down_price"], market["volume"],
-    ))
+    feats.update(
+        compute_market_features(
+            market["up_price"],
+            market["down_price"],
+            market["volume"],
+        )
+    )
     feats.update(compute_btc_context_features(klines, market["snapshot_time"]))
     feats.update(compute_temporal_features_5m(market["snapshot_time"]))
 
@@ -180,17 +210,18 @@ def compute_features(
             prev_holders = fetch_prev_holders(db, prev["id"])
             if prev_holders:
                 prev_holder_feats = compute_holder_features(prev_holders, trader_stats)
-                conviction_change = (
-                    feats.get("sm5_up_concentration", 0.0)
-                    - prev_holder_feats.get("sm5_up_concentration", 0.0)
+                conviction_change = feats.get("sm5_up_concentration", 0.0) - prev_holder_feats.get(
+                    "sm5_up_concentration", 0.0
                 )
                 holder_velocity = len(holders) - len(prev_holders)
 
-    feats.update({
-        "sm5_price_momentum": price_momentum,
-        "sm5_conviction_change": conviction_change,
-        "sm5_holder_velocity": holder_velocity,
-    })
+    feats.update(
+        {
+            "sm5_price_momentum": price_momentum,
+            "sm5_conviction_change": conviction_change,
+            "sm5_holder_velocity": holder_velocity,
+        }
+    )
     row = [feats.get(f, 0.0) or 0.0 for f in CLEAN_FEATURES]
     return np.array([row])
 

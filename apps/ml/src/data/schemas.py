@@ -83,6 +83,39 @@ class LongShortData(BaseModel):
     ls_ratio: float  # long_ratio / short_ratio
 
 
+class OrderbookData(BaseModel):
+    """Order book snapshot with imbalance metrics at multiple depths."""
+
+    timestamp: datetime
+    symbol: str = "BTCUSDT"
+    mid_price: float
+    bid_vol_05pct: float = 0.0
+    ask_vol_05pct: float = 0.0
+    imbalance_05pct: float = 0.0
+    bid_vol_1pct: float = 0.0
+    ask_vol_1pct: float = 0.0
+    imbalance_1pct: float = 0.0
+    bid_vol_2pct: float = 0.0
+    ask_vol_2pct: float = 0.0
+    imbalance_2pct: float = 0.0
+    bid_levels_05pct: int = 0
+    ask_levels_05pct: int = 0
+
+
+class DeribitOptionsData(BaseModel):
+    """Deribit BTC options summary snapshot."""
+
+    timestamp: datetime
+    currency: str = "BTC"
+    put_call_ratio: float | None = None
+    iv_skew_25d: float | None = None
+    atm_iv: float | None = None
+    total_open_interest: float | None = None
+    put_volume: float | None = None
+    call_volume: float | None = None
+    raw_json: dict | None = None
+
+
 class MarketSnapshotData(BaseModel):
     """Snapshot of a Polymarket BTC market (hourly or 5-minute)."""
 

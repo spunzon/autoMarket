@@ -132,6 +132,47 @@ class ModelRegistry(Base):
     __table_args__ = (UniqueConstraint("model_name", "version", name="uq_model_version"),)
 
 
+class RawOrderbook(Base):
+    __tablename__ = "raw_orderbook"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    timestamp = Column(DateTime(timezone=True), nullable=False)
+    symbol = Column(String(20), nullable=False, default="BTCUSDT")
+    mid_price = Column(Float, nullable=False)
+    bid_vol_05pct = Column(Float)
+    ask_vol_05pct = Column(Float)
+    imbalance_05pct = Column(Float)
+    bid_vol_1pct = Column(Float)
+    ask_vol_1pct = Column(Float)
+    imbalance_1pct = Column(Float)
+    bid_vol_2pct = Column(Float)
+    ask_vol_2pct = Column(Float)
+    imbalance_2pct = Column(Float)
+    bid_levels_05pct = Column(Integer)
+    ask_levels_05pct = Column(Integer)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("idx_raw_orderbook_ts", "timestamp"),)
+
+
+class RawDeribitOptions(Base):
+    __tablename__ = "raw_deribit_options"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    timestamp = Column(DateTime(timezone=True), nullable=False)
+    currency = Column(String(10), nullable=False, default="BTC")
+    put_call_ratio = Column(Float)
+    iv_skew_25d = Column(Float)
+    atm_iv = Column(Float)
+    total_open_interest = Column(Float)
+    put_volume = Column(Float)
+    call_volume = Column(Float)
+    raw_json = Column(JSONB)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("idx_raw_deribit_ts", "timestamp"),)
+
+
 class RawLongShort(Base):
     __tablename__ = "raw_long_short"
 

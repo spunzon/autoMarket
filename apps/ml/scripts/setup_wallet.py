@@ -11,6 +11,7 @@ Checks:
 
 Handles missing key gracefully with clear instructions.
 """
+
 from __future__ import annotations
 
 import sys
@@ -33,7 +34,9 @@ def main() -> int:
         print("  2. Add to docker-compose.yml under ml-api environment:")
         print("     - POLYMARKET_PRIVATE_KEY=<your-hex-key-without-0x>")
         print("  3. Restart the ml-api service: docker compose up -d ml-api")
-        print("  4. Run this script again: docker compose exec ml-api python scripts/setup_wallet.py")
+        print(
+            "  4. Run this script again: docker compose exec ml-api python scripts/setup_wallet.py"
+        )
         print()
         print("IMPORTANT: Never commit real keys to git.")
         print("           Use .env file or environment variables.")

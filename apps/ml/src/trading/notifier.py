@@ -22,8 +22,12 @@ class TelegramNotifier:
         bot_token: str | None = None,
         chat_id: str | None = None,
     ) -> None:
-        self.bot_token = bot_token if bot_token is not None else os.environ.get("TELEGRAM_BOT_TOKEN", "")
-        self.chat_id = chat_id if chat_id is not None else os.environ.get("TELEGRAM_ALERT_CHAT_ID", "")
+        self.bot_token = (
+            bot_token if bot_token is not None else os.environ.get("TELEGRAM_BOT_TOKEN", "")
+        )
+        self.chat_id = (
+            chat_id if chat_id is not None else os.environ.get("TELEGRAM_ALERT_CHAT_ID", "")
+        )
         self.enabled = bool(self.bot_token and self.chat_id)
         self._send_times: deque[float] = deque()
 
@@ -52,14 +56,14 @@ class TelegramNotifier:
             import json
             import urllib.request
 
-            url = (
-                f"https://api.telegram.org/bot{self.bot_token}/sendMessage"
-            )
-            payload = json.dumps({
-                "chat_id": self.chat_id,
-                "text": text,
-                "parse_mode": "Markdown",
-            }).encode()
+            url = f"https://api.telegram.org/bot{self.bot_token}/sendMessage"
+            payload = json.dumps(
+                {
+                    "chat_id": self.chat_id,
+                    "text": text,
+                    "parse_mode": "Markdown",
+                }
+            ).encode()
             req = urllib.request.Request(
                 url,
                 data=payload,
@@ -95,12 +99,7 @@ class TelegramNotifier:
         pnl = trade_data.get("pnl", 0)
         outcome = trade_data.get("outcome", "?")
         icon = "✅" if pnl >= 0 else "❌"
-        msg = (
-            f"{icon} *Trade Settled*\n"
-            f"Market: `{cid}`\n"
-            f"Outcome: {outcome}\n"
-            f"P&L: ${pnl:+.2f}"
-        )
+        msg = f"{icon} *Trade Settled*\nMarket: `{cid}`\nOutcome: {outcome}\nP&L: ${pnl:+.2f}"
         return self._send(msg)
 
     def notify_daily_summary(self, metrics: dict) -> bool:

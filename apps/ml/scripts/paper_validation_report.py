@@ -69,8 +69,7 @@ def compute_auc_rolling_7d(trades: list) -> float | None:
     """
     cutoff = datetime.now(UTC) - timedelta(days=7)
     recent = [
-        t for t in trades
-        if t.settled_at and t.settled_at >= cutoff and t.outcome is not None
+        t for t in trades if t.settled_at and t.settled_at >= cutoff and t.outcome is not None
     ]
     if len(recent) < 10:
         return None
@@ -114,47 +113,57 @@ def evaluate_criteria(trades: list) -> list[dict]:
 
     # 1. Win rate
     win_rate = len(wins) / len(settled) if settled else 0.0
-    results.append({
-        "criterion": "Win rate",
-        "threshold": f">= {THRESH_WIN_RATE:.0%}",
-        "actual": f"{win_rate:.1%}" if settled else "N/A",
-        "pass": win_rate >= THRESH_WIN_RATE if settled else False,
-    })
+    results.append(
+        {
+            "criterion": "Win rate",
+            "threshold": f">= {THRESH_WIN_RATE:.0%}",
+            "actual": f"{win_rate:.1%}" if settled else "N/A",
+            "pass": win_rate >= THRESH_WIN_RATE if settled else False,
+        }
+    )
 
     # 2. P&L total
     total_pnl = sum(t.pnl for t in settled if t.pnl is not None)
-    results.append({
-        "criterion": "P&L total",
-        "threshold": f"> ${THRESH_PNL:.2f}",
-        "actual": f"${total_pnl:.2f}",
-        "pass": total_pnl > THRESH_PNL if settled else False,
-    })
+    results.append(
+        {
+            "criterion": "P&L total",
+            "threshold": f"> ${THRESH_PNL:.2f}",
+            "actual": f"${total_pnl:.2f}",
+            "pass": total_pnl > THRESH_PNL if settled else False,
+        }
+    )
 
     # 3. N trades
-    results.append({
-        "criterion": "N trades",
-        "threshold": f">= {THRESH_N_TRADES}",
-        "actual": str(n_trades),
-        "pass": n_trades >= THRESH_N_TRADES,
-    })
+    results.append(
+        {
+            "criterion": "N trades",
+            "threshold": f">= {THRESH_N_TRADES}",
+            "actual": str(n_trades),
+            "pass": n_trades >= THRESH_N_TRADES,
+        }
+    )
 
     # 4. Max drawdown
     max_dd = compute_max_drawdown(trades, STARTING_BANKROLL)
-    results.append({
-        "criterion": "Max drawdown",
-        "threshold": f"<= {THRESH_MAX_DRAWDOWN:.0%}",
-        "actual": f"{max_dd:.1%}",
-        "pass": max_dd <= THRESH_MAX_DRAWDOWN,
-    })
+    results.append(
+        {
+            "criterion": "Max drawdown",
+            "threshold": f"<= {THRESH_MAX_DRAWDOWN:.0%}",
+            "actual": f"{max_dd:.1%}",
+            "pass": max_dd <= THRESH_MAX_DRAWDOWN,
+        }
+    )
 
     # 5. AUC rolling 7d
     auc = compute_auc_rolling_7d(trades)
-    results.append({
-        "criterion": "AUC rolling 7d",
-        "threshold": f">= {THRESH_AUC_7D:.2f}",
-        "actual": f"{auc:.3f}" if auc is not None else "N/A (< 10 trades)",
-        "pass": auc >= THRESH_AUC_7D if auc is not None else False,
-    })
+    results.append(
+        {
+            "criterion": "AUC rolling 7d",
+            "threshold": f">= {THRESH_AUC_7D:.2f}",
+            "actual": f"{auc:.3f}" if auc is not None else "N/A (< 10 trades)",
+            "pass": auc >= THRESH_AUC_7D if auc is not None else False,
+        }
+    )
 
     return results
 

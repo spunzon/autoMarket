@@ -4,6 +4,22 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ---
 
+## 2026-03-15
+
+### feat: EXP-018 — New Data Collectors (orderbook, perp klines, liquidations, deribit)
+
+- Created `src/data/collectors/orderbook.py` — Binance spot order book depth collector with imbalance metrics at 0.5%, 1%, 2% bands
+- Created `src/data/collectors/deribit.py` — Deribit BTC options collector computing put/call ratio, 25-delta IV skew, ATM IV
+- Created `src/data/collectors/liquidations.py` — Authenticated Binance futures liquidations collector (forceOrders with API key)
+- Extended `BinanceCollector.fetch_perp_klines()` — BTCUSDT perpetual futures klines stored as symbol='BTCUSDT_PERP' in raw_klines
+- Wired all new collectors into `collector_new_data.py` (perp 5m/15m/1h, orderbook every tick, liquidations every tick, deribit every 5 ticks)
+- Updated `backfill_btc_perp.py` to include 15m interval (default: 5m,15m,1h for 180 days)
+- Alembic migration `exp018_001` creates `raw_orderbook` and `raw_deribit_options` tables
+- SQLAlchemy models + insert queries for both new tables (in `queries_new_data.py`)
+- Tests: `test_orderbook_collector.py` (imbalance computation, empty books), `test_deribit_collector.py` (parsing, summary, empty results)
+
+---
+
 ## 2026-03-14
 
 ### feat: Sprint 5.4 — Monitoring & Validation Report
