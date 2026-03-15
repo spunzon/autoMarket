@@ -32,11 +32,16 @@ def decide_trade(
     entry_price = market_up_price if direction == "up" else market_down_price
     market_prob = market_up_price
 
-    # Kelly sizing: f* = edge / odds for binary markets, then scale by fraction
-    odds = 1.0 / entry_price - 1.0 if entry_price > 0 else 0.0
-    kelly_raw = (abs(edge) / odds * risk_params.kelly_fraction) if odds > 0 else 0.0
+    # Proper Kelly criterion for binary markets
+    # f* = (p*b - q) / b where p=win prob, b=net payout odds, q=1-p
+    # For binary market: b = (1 - entry_price) / entry_price (net odds)
+    p = model_prob if direction == "up" else (1 - model_prob)
+    b = (1 - entry_price) / entry_price if entry_price > 0 else 1.0
+    q = 1 - p
+    kelly_raw = max(0, (p * b - q) / b)  # never negative
+    kelly_scaled = kelly_raw * risk_params.kelly_fraction
     bet_size = min(
-        kelly_raw * bankroll,
+        kelly_scaled * bankroll,
         risk_params.max_position_pct * bankroll,
     )
     bet_size = max(bet_size, 0.01)  # minimum bet
@@ -48,7 +53,7 @@ def decide_trade(
         "edge": round(edge, 6),
         "model_prob": round(model_prob, 6),
         "market_prob": round(market_prob, 6),
-        "kelly_fraction": round(kelly_raw, 6),
+        "kelly_fraction": round(kelly_scaled, 6),
     }
 
 

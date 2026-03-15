@@ -1,0 +1,46 @@
+{
+  "generated_at": "2026-03-15T14:45:34.099422+00:00",
+  "scan_summary": {
+    "tables_scanned": 6,
+    "candidates_found": 2,
+    "approved": 2,
+    "waiting_data": 0,
+    "rejected": 0
+  },
+  "hypotheses": [
+    {
+      "signal_name": "taker_buy_volume",
+      "source_table": "raw_klines",
+      "source_column": "taker_buy_volume",
+      "formula": "taker_buy_volume",
+      "correlation": 0.09263,
+      "p_value": 0.0,
+      "mutual_info": 0.154627,
+      "n_samples": 30621,
+      "data_available_since": "2025-02-22T16:15:00+00:00",
+      "theoretical_basis": "Trading volume reflects market activity and conviction",
+      "leakage_risk": "LOW",
+      "status": "approved",
+      "rejection_reason": null,
+      "ready_date": null,
+      "id": "AUTO-001"
+    },
+    {
+      "signal_name": "taker_sell_volume",
+      "source_table": "raw_klines",
+      "source_column": "taker_sell_volume",
+      "formula": "taker_sell_volume",
+      "correlation": -0.08037,
+      "p_value": 0.0,
+      "mutual_info": 0.15524,
+      "n_samples": 30621,
+      "data_available_since": "2025-02-22T16:15:00+00:00",
+      "theoretical_basis": "Trading volume reflects market activity and conviction",
+      "leakage_risk": "LOW",
+      "status": "approved",
+      "rejection_reason": null,
+      "ready_date": null,
+      "id": "AUTO-002"
+    }
+  ]
+}

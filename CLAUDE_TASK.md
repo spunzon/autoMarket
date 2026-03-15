@@ -1,107 +1,220 @@
-# Task: Fix 4 Critical Audit Issues + Document
+# Task: Build Hypothesis Automation System (Phase 1)
 
-Fix all 4 CRITICAL issues found in docs/audit/training_pipeline_audit_2026-03-15.md.
-Read that file first for full context.
+## Context
+We need a system that automatically generates and validates ML hypotheses for predicting Polymarket BTC 5m outcomes. Currently done manually (18 experiments in weeks). Goal: automate the tedious parts while maintaining strict quality.
 
-## Fix 1: inference.py — use snapshot_time for BTC context (CRITICAL-1)
+## Design
 
-File: apps/ml/src/decision/inference.py line ~123
+The system has 3 components:
 
-The function compute_features_for_market() calls:
-  compute_btc_context_features(klines_df, end_date)  ← WRONG: end_date is resolution time
+### Component 1: HypothesisScanner
+Script: `apps/ml/scripts/scan_hypotheses.py`
 
-Fix: Use the last snapshot's snapshot_time instead of end_date. 
-- The function likely receives a list of snapshots. Use snapshots[-1]["snapshot_time"] or the most recent pre-market snapshot time.
-- Also fix the kline query upper bound to use snapshot_time, not end_date.
+Scans ALL available data tables statistically against the outcome:
+- For each numeric column in: raw_klines, raw_orderbook, raw_deribit_options, raw_long_short, raw_open_interest, raw_funding
+- Compute: Spearman correlation with outcome (via join to polymarket_market_snapshots)
+- Compute: Mutual information
+- Compute: p-value (Fisher z-transform for correlations)
+- Filter: |ρ| > 0.03 AND p < 0.05 AND data has ≥200 rows overlapping with outcomes
+- Output: ranked list of candidate signals
 
-Pattern to follow: smart_money_5m_loader.py line 274:
-  feats.update(compute_btc_context_features(klines, pre_snap["snapshot_time"]))
+The scan logic:
+1. Load all outcomes from polymarket_market_snapshots (outcome IS NOT NULL, series_id=10684)
+2. For each market's snapshot_time, find the corresponding value in each data table (±5 min window)
+3. Build (signal_value, outcome) pairs
+4. Compute stats
+5. Generate hypothesis if it passes filters
 
-## Fix 2: inference.py — evolution features [:2] only (CRITICAL-2)
+Also scan cross-features (e.g., perp_close - spot_close as basis, already done in EXP-018).
 
-File: apps/ml/src/decision/inference.py line ~121
+### Component 2: HypothesisValidator
+Logic inside `scan_hypotheses.py` — validates each candidate:
 
-Change:
-  feats.update(compute_evolution_features(evo_snaps))
-To:
-  feats.update(compute_evolution_features(evo_snaps[:2]))
+```python
+class HypothesisCandidate:
+    signal_name: str
+    source_table: str
+    source_column: str
+    formula: str  # e.g. "imbalance_1pct" or "perp_close - spot_close"
+    correlation: float
+    p_value: float
+    n_samples: int
+    data_available_since: datetime
+    theoretical_basis: str  # auto-generated from signal name
+    leakage_risk: str  # "LOW" / "MEDIUM" / "HIGH" — based on timing analysis
+    status: str  # "approved"/"waiting_data"/"rejected"
+    rejection_reason: str | None
+    ready_date: datetime | None  # when enough data available
+```
 
-Pattern: smart_money_5m_loader.py line 271
+Quality gates (ALL must pass for status="approved"):
+- n_samples >= 500
+- |correlation| > 0.03
+- p_value < 0.05
+- leakage_risk != "HIGH"
+- Not already in existing experiments (check MEMORY.md/experiment list)
 
-## Fix 3: inference.py + paper_trading_tick.py — exclude PnL features (CRITICAL-3)
+### Component 3: HypothesisQueue
+File: `docs/hypotheses/queue.json`
 
-Files: 
-- apps/ml/src/decision/inference.py line ~127
-- apps/ml/src/workers/paper_trading_tick.py line ~110
+Updated by `scan_hypotheses.py` each run. Contains all candidates with evidence.
 
-In inference.py, the return statement should use CLEAN_FEATURES (not FEATURE_NAMES).
-Import CLEAN_FEATURES from trading_helpers or define same exclusion set locally.
+Also create: `docs/hypotheses/EXPERIMENTS.md` — a running log of all experiments with results.
+Populate it from MEMORY.md experiment table + new candidates.
 
-In paper_trading_tick.py, use CLEAN_FEATURES when building the feature vector for prediction.
+## What to build
 
-Pattern to follow: apps/ml/src/workers/trading_helpers.py lines 23-29 where CLEAN_FEATURES is defined.
+### File 1: `apps/ml/scripts/scan_hypotheses.py`
 
-## Fix 4: trading_helpers.py — add basis features at inference (CRITICAL-4)
+```
+Usage: docker compose exec ml-api python scripts/scan_hypotheses.py [--tables all] [--min-corr 0.03]
 
-File: apps/ml/src/workers/trading_helpers.py, function compute_features()
+Output:
+- Prints ranked table of candidates to stdout
+- Writes/updates docs/hypotheses/queue.json
+- Writes scan report to docs/hypotheses/scan_YYYY-MM-DD.md
+```
 
-The function currently does NOT call compute_basis_features(). 
-The trained model expects sm5_btc_basis, sm5_btc_basis_change_15m, sm5_btc_funding_premium in the feature vector.
-Without them, they default to 0.0 — train/inference mismatch.
+Key implementation notes:
+- Use pandas + scipy.stats.spearmanr for correlation + p-value
+- Join signals to outcomes using merge_asof (tolerance=5 minutes)
+- For raw_orderbook: use imbalance_05pct, imbalance_1pct, imbalance_2pct columns
+- For raw_deribit_options: use iv_skew_25d, put_call_ratio, atm_iv columns
+- For raw_long_short: use long_short_ratio grouped by source
+- For raw_klines BTCUSDT_PERP: compute basis = (close - spot_close) / spot_close
+- Leakage check: if source table updates AFTER market close → HIGH risk; if updated at fixed intervals independent of market → LOW risk
 
-Fix:
-1. Add perp klines fetching to trading_helpers.py:
-   - Add function fetch_btc_perp_klines(db, end_time) similar to existing fetch_btc_klines()
-   - Query: SELECT timestamp, close, volume FROM raw_klines WHERE symbol='BTCUSDT_PERP' AND interval='5m' AND timestamp <= :t ORDER BY timestamp DESC LIMIT 20
+### File 2: `docs/hypotheses/queue.json`
+Generated by the script. Structure:
+```json
+{
+  "generated_at": "2026-03-15T...",
+  "scan_summary": {
+    "tables_scanned": 6,
+    "candidates_found": N,
+    "approved": N,
+    "waiting_data": N,
+    "rejected": N
+  },
+  "hypotheses": [
+    {
+      "id": "AUTO-001",
+      "title": "...",
+      "signal": "...",
+      "source_table": "...",
+      "source_column": "...",
+      "correlation": 0.XXX,
+      "p_value": 0.XXX,
+      "n_samples": NNN,
+      "theoretical_basis": "...",
+      "leakage_risk": "LOW",
+      "status": "approved",
+      "rejection_reason": null,
+      "data_available_since": "...",
+      "ready_date": null
+    }
+  ]
+}
+```
 
-2. Update compute_features() signature to accept db=None parameter (already done in recent commit)
-3. If db is not None, fetch perp klines and call compute_basis_features()
+### File 3: `docs/hypotheses/EXPERIMENTS.md`
+A complete experiment registry. Pre-populate with all past experiments from MEMORY.md:
 
-Pattern: smart_money_5m_loader.py lines 275-276:
-  feats.update(compute_basis_features(klines, perp_klines, pre_snap["snapshot_time"]))
+```markdown
+# Experiment Registry
 
-Also update live_trading_tick.py to pass db= to compute_features() (already done per recent commit — verify).
+## Completed Experiments
 
-## After all 4 fixes
+| ID | Hypothesis | Features | AUC | Status | Date |
+|----|-----------|---------|-----|--------|------|
+| EXP-001 | Technical features standard | 20 std | 0.494 | REFUTED | 2026-01 |
+| EXP-002 | Funding + OI + HMM | +3 | 0.505 | REFUTED | 2026-01 |
+...
+| EXP-018 | BTC basis (perp/spot) | +3 | 0.532 | PARTIAL | 2026-03-15 |
 
-1. Run training to get updated AUC (fixes should NOT change training AUC since training was already correct):
-   docker compose exec ml-api python scripts/train_and_save_clean_logreg.py
+## Auto-Generated Queue (from scan_hypotheses.py)
 
-2. Run full test suite:
-   docker compose exec ml-api python -m pytest apps/ml/tests/ -x -q
+[populated by script]
+```
 
-3. Add a "Training/Inference Parity Checklist" section to docs/audit/training_pipeline_audit_2026-03-15.md:
-   A checklist developers must verify before deploying a new model:
-   - [ ] Training loader and inference code use same snapshot_time (not end_date) for BTC features
-   - [ ] Training loader and inference code use evo_snaps[:2] (not all snapshots)
-   - [ ] Training loader and inference code use same CLEAN_FEATURES (same feature exclusions)
-   - [ ] All features in CLEAN_FEATURES are computed at inference time (none silently default to 0)
-   - [ ] compute_features() in trading_helpers.py matches build_feature_matrix() in loader
-   - [ ] After any change to feature engineering, run: python scripts/verify_feature_parity.py
+### File 4: `apps/ml/scripts/run_experiment.py` (skeleton only for now)
+A placeholder script that takes a hypothesis ID and runs the experiment.
+Just a skeleton with TODO comments for now — full implementation in Phase 2.
 
-4. Create apps/ml/scripts/verify_feature_parity.py — a script that:
-   - Loads a real market from DB
-   - Computes features via training path (smart_money_5m_loader build_feature_matrix)
-   - Computes features via inference path (trading_helpers compute_features)
-   - Compares the two feature vectors (they must match within floating point tolerance)
-   - Prints PASS or lists mismatching features
-   - Exits with code 1 if any mismatch
+```python
+"""
+Phase 2: Automated experiment runner.
+Usage: docker compose exec ml-api python scripts/run_experiment.py --hypothesis AUTO-001
 
-5. Update docs/postmortem/sprint5-live-trading-postmortem.md — add issue #12:
-   "Inference/Training code divergence — fixes applied to training loader were not mirrored in inference.py and paper_trading_tick.py"
+TODO:
+1. Load hypothesis from queue.json
+2. Generate feature code from formula
+3. Add to smart_money_5m.py
+4. Run train_and_save_clean_logreg.py
+5. Compare AUC vs baseline
+6. Update queue.json with result
+7. Commit result
+"""
+```
 
-6. Commit:
-   git add -A
-   git commit -m "fix: audit CRITICAL-1..4 — inference/training parity
+### File 5: Setup cron comment in docs
+Add a section to `docs/hypotheses/EXPERIMENTS.md`:
+```markdown
+## Automation Schedule
 
-   - inference.py: use snapshot_time (not end_date) for BTC context features
-   - inference.py: evolution features limited to evo_snaps[:2]  
-   - inference.py + paper_trading_tick: use CLEAN_FEATURES (exclude PnL)
-   - trading_helpers: add compute_basis_features() call at inference
-   - scripts/verify_feature_parity.py: automated parity check
-   - docs: training/inference parity checklist added to audit report
-   - docs: postmortem #12 added"
+- Weekly scan: `python scripts/scan_hypotheses.py` (Sundays)
+- Scan looks for: new data signals, distribution changes, emerging correlations
+- Auto-approved hypotheses: available for ExperimentRunner (Phase 2)
+- Human checkpoint: Samu reviews queue before Phase 2 runs experiments
+```
 
-7. Push: git push
+## Run the scanner after building
 
-8. Run: openclaw system event --text "Audit fixes done. 4 critical issues patched. Feature parity verified. AUC post-fix: [result]." --mode now
+```bash
+docker compose exec ml-api python scripts/scan_hypotheses.py
+```
+
+Show output. If any hypotheses pass quality gates, highlight them.
+
+## Then: Fix the 2 confirmed issues from the gap analysis (H1 + H5)
+
+After building the hypothesis system, also fix these from docs/analysis/paper_vs_training_gap_2026-03-15.md:
+
+### Fix H1: Kelly formula
+In whatever file contains the Kelly calculation (likely apps/ml/src/trading/paper_trading.py or similar):
+
+Replace incorrect Kelly:
+```python
+kelly_raw = abs(edge) * risk_params.kelly_fraction
+```
+
+With proper Kelly for binary markets:
+```python
+# Proper Kelly criterion for binary markets
+# f* = (p*b - q) / b where p=win prob, b=net payout odds, q=1-p
+# For binary market: b = (1 - entry_price) / entry_price (net odds)
+p = model_prob if direction == "up" else (1 - model_prob)
+b = (1 - entry_price) / entry_price if entry_price > 0 else 1.0
+q = 1 - p
+kelly_raw = max(0, (p * b - q) / b)  # never negative
+kelly_scaled = kelly_raw * risk_params.kelly_fraction
+bet_size = min(kelly_scaled * bankroll, max_position_pct * bankroll)
+```
+
+### Fix H4b: Premarket models include leaky PNL features
+Premarket workers need to exclude PNL features. Check premarket_paper_trading_tick.py and premarket_1h_paper_trading_tick.py for whether they use CLEAN_FEATURES or FEATURE_NAMES, and fix accordingly.
+
+## Commit everything
+```bash
+git add -A
+git commit -m "feat: hypothesis automation system (Phase 1) + paper trading gap fixes
+
+- scripts/scan_hypotheses.py: statistical scanner for signal discovery
+- docs/hypotheses/queue.json: structured hypothesis queue
+- docs/hypotheses/EXPERIMENTS.md: complete experiment registry
+- scripts/run_experiment.py: Phase 2 skeleton
+- fix: Kelly criterion corrected for binary markets
+- fix: premarket workers use CLEAN_FEATURES (exclude PNL)"
+git push
+openclaw system event --text "Sistema de hipótesis automático construido. Scanner corrido. Hypotheses encontradas: [N approved]. Kelly fix aplicado." --mode now
+```

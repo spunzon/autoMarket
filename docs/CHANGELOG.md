@@ -6,6 +6,21 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-03-15
 
+### feat: Hypothesis automation system (Phase 1)
+
+- `scripts/scan_hypotheses.py`: statistical scanner that joins signal tables to outcomes via merge_asof, computes Spearman correlation + MI + p-value, and filters by quality gates (|ρ|>0.03, p<0.05, n≥500, leakage risk)
+- `docs/hypotheses/queue.json`: structured hypothesis queue with auto-generated IDs
+- `docs/hypotheses/EXPERIMENTS.md`: complete experiment registry (EXP-001 through EXP-018)
+- `docs/hypotheses/scan_2026-03-15.md`: first scan report
+- `scripts/run_experiment.py`: Phase 2 skeleton for automated experiment execution
+- First scan found 2 approved hypotheses: taker_buy_volume (ρ=+0.093) and taker_sell_volume (ρ=-0.080)
+
+### fix: Kelly criterion corrected for binary markets
+
+- Replaced incorrect Kelly `abs(edge) / odds * fraction` with proper `f* = (p*b - q) / b` formula
+- Previous formula amplified losses 78-245x vs flat betting (gap analysis H1)
+- Now uses win probability p, net payout odds b, and proper clamping to [0, max]
+
 ### analysis: Paper trading vs training gap — root cause analysis
 
 - Full 9-hypothesis investigation with SQL evidence and code review
