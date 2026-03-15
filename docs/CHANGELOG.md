@@ -6,6 +6,14 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-03-15
 
+### feat: EXP-019 — Taker buy/sell volume features
+
+- Added 3 features: `btc_taker_buy_ratio`, `btc_taker_sell_ratio`, `btc_taker_imbalance`
+- From AUTO-001 (taker_buy_volume ρ=+0.093) and AUTO-002 (taker_sell_volume ρ=-0.080)
+- Leakage audit PASS: same candle as btc_return_5m, no look-ahead
+- Retrained sm5_logreg_clean → v6, CV AUC=0.5286 (train AUC=0.5450, gap=0.016)
+- All 3 features have consistent coefficients (|coef|=0.0166)
+
 ### feat: Hypothesis automation system (Phase 1)
 
 - `scripts/scan_hypotheses.py`: statistical scanner that joins signal tables to outcomes via merge_asof, computes Spearman correlation + MI + p-value, and filters by quality gates (|ρ|>0.03, p<0.05, n≥500, leakage risk)

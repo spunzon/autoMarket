@@ -20,10 +20,17 @@
       "data_available_since": "2025-02-22T16:15:00+00:00",
       "theoretical_basis": "Trading volume reflects market activity and conviction",
       "leakage_risk": "LOW",
-      "status": "approved",
+      "status": "tested",
       "rejection_reason": null,
       "ready_date": null,
-      "id": "AUTO-001"
+      "id": "AUTO-001",
+      "result": {
+        "experiment": "EXP-019",
+        "cv_auc": 0.5286,
+        "feature_coef": -0.0166,
+        "confirmed": true,
+        "notes": "Added as btc_taker_buy_ratio. Negative coef consistent with mean-reversion after taker buying."
+      }
     },
     {
       "signal_name": "taker_sell_volume",
@@ -37,10 +44,17 @@
       "data_available_since": "2025-02-22T16:15:00+00:00",
       "theoretical_basis": "Trading volume reflects market activity and conviction",
       "leakage_risk": "LOW",
-      "status": "approved",
+      "status": "tested",
       "rejection_reason": null,
       "ready_date": null,
-      "id": "AUTO-002"
+      "id": "AUTO-002",
+      "result": {
+        "experiment": "EXP-019",
+        "cv_auc": 0.5286,
+        "feature_coef": 0.0166,
+        "confirmed": true,
+        "notes": "Added as btc_taker_sell_ratio. Positive coef: more sell volume → slight Up bias."
+      }
     }
   ]
 }

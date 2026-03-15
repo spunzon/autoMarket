@@ -15,6 +15,7 @@ from src.features.smart_money_5m import (
     compute_btc_context_features,
     compute_holder_features,
     compute_market_features,
+    compute_taker_volume_features,
     compute_temporal_features_5m,
 )
 
@@ -121,7 +122,7 @@ def fetch_btc_klines(db: Session, end_time: datetime):
 
     rows = db.execute(
         sqlt("""
-        SELECT timestamp, close, volume FROM raw_klines
+        SELECT timestamp, close, volume, taker_buy_volume FROM raw_klines
         WHERE symbol='BTCUSDT' AND interval='5m'
           AND timestamp <= :t
         ORDER BY timestamp DESC LIMIT 20
@@ -129,8 +130,8 @@ def fetch_btc_klines(db: Session, end_time: datetime):
         {"t": end_time},
     ).fetchall()
     if not rows:
-        return pd.DataFrame(columns=["timestamp", "close", "volume"])
-    df = pd.DataFrame(rows, columns=["timestamp", "close", "volume"])
+        return pd.DataFrame(columns=["timestamp", "close", "volume", "taker_buy_volume"])
+    df = pd.DataFrame(rows, columns=["timestamp", "close", "volume", "taker_buy_volume"])
     return df.sort_values("timestamp").reset_index(drop=True)
 
 
@@ -219,6 +220,7 @@ def compute_features(
     # Basis features (perp vs spot)
     perp_klines = fetch_perp_klines(db, market["snapshot_time"]) if db is not None else None
     feats.update(compute_basis_features(klines, perp_klines, market["snapshot_time"]))
+    feats.update(compute_taker_volume_features(klines, market["snapshot_time"]))
 
     feats.update(compute_temporal_features_5m(market["snapshot_time"]))
 

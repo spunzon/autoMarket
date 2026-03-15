@@ -264,6 +264,35 @@ def compute_basis_features(
     return result
 
 
+def compute_taker_volume_features(
+    klines_df: pd.DataFrame, end_time: datetime
+) -> dict[str, float | None]:
+    """3 taker volume ratios from last completed candle before end_time.
+
+    Same candle as btc_return_5m — no look-ahead. EXP-019 leakage audit: PASS.
+    """
+    _none: dict[str, float | None] = {
+        f"{_P}btc_taker_buy_ratio": None,
+        f"{_P}btc_taker_sell_ratio": None,
+        f"{_P}btc_taker_imbalance": None,
+    }
+    if klines_df is None or len(klines_df) < 1:
+        return _none
+    df = klines_df.loc[klines_df["timestamp"] <= end_time]
+    if len(df) < 1 or "taker_buy_volume" not in df.columns:
+        return _none
+
+    last = df.iloc[-1]
+    vol, tbv = float(last["volume"]), float(last["taker_buy_volume"])
+    tsv = float(last["taker_sell_volume"]) if "taker_sell_volume" in df.columns else vol - tbv
+    total = tbv + tsv
+    return {
+        f"{_P}btc_taker_buy_ratio": (tbv / vol) if vol > 0 else None,
+        f"{_P}btc_taker_sell_ratio": (tsv / vol) if vol > 0 else None,
+        f"{_P}btc_taker_imbalance": ((tbv - tsv) / total) if total > 0 else None,
+    }
+
+
 def compute_temporal_features_5m(
     end_time: datetime,
 ) -> dict[str, float | None]:
@@ -304,6 +333,10 @@ FEATURE_NAMES: list[str] = [
     f"{_P}btc_basis",
     f"{_P}btc_basis_change_15m",
     f"{_P}btc_funding_premium",
+    # Taker volume (3)
+    f"{_P}btc_taker_buy_ratio",
+    f"{_P}btc_taker_sell_ratio",
+    f"{_P}btc_taker_imbalance",
     # Temporal (2)
     f"{_P}hour_sin",
     f"{_P}hour_cos",

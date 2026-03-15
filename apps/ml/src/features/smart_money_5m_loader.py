@@ -22,6 +22,7 @@ from src.features.smart_money_5m import (
     compute_evolution_features,
     compute_holder_features,
     compute_market_features,
+    compute_taker_volume_features,
     compute_temporal_features_5m,
 )
 
@@ -168,7 +169,7 @@ def load_btc_klines_5m(start: datetime, end: datetime) -> pd.DataFrame:
     try:
         rows = session.execute(
             text(
-                "SELECT timestamp, close, volume "
+                "SELECT timestamp, close, volume, taker_buy_volume "
                 "FROM raw_klines "
                 "WHERE symbol = 'BTCUSDT' AND interval = '5m' "
                 "  AND timestamp >= :start AND timestamp <= :end "
@@ -180,9 +181,9 @@ def load_btc_klines_5m(start: datetime, end: datetime) -> pd.DataFrame:
         session.close()
 
     if not rows:
-        return pd.DataFrame(columns=["timestamp", "close", "volume"])
+        return pd.DataFrame(columns=["timestamp", "close", "volume", "taker_buy_volume"])
 
-    return pd.DataFrame(rows, columns=["timestamp", "close", "volume"])
+    return pd.DataFrame(rows, columns=["timestamp", "close", "volume", "taker_buy_volume"])
 
 
 def load_perp_klines_5m(start: datetime, end: datetime) -> pd.DataFrame:
@@ -273,6 +274,7 @@ def build_feature_matrix(
         # FIX: use pre-market snapshot_time, NOT end_date
         feats.update(compute_btc_context_features(klines, pre_snap["snapshot_time"]))
         feats.update(compute_basis_features(klines, perp_klines, pre_snap["snapshot_time"]))
+        feats.update(compute_taker_volume_features(klines, pre_snap["snapshot_time"]))
         feats.update(compute_temporal_features_5m(pre_snap["snapshot_time"]))
 
         # Build row using only clean (non-leaky) features.
