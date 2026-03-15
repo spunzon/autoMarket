@@ -175,16 +175,25 @@ balance = int(result["balance"]) / 1_000_000  # 6 decimales USDC
 
 ---
 
-## 9. Mínimo de apuesta en Polymarket es $5
+## 9. Mínimo de apuesta en Polymarket — tokens, no dólares
 
 ### Problema
 Se intentó apostar $2, error: `"Size (2) lower than the minimum: 5"`.
 
-### Confirmado
-El mínimo de Polymarket es **$5 USD por orden**. No es configurable. Para mercados con precio ~0.50, esto es ~10 tokens.
+Había dos bugs encadenados:
+1. `place_order` pasaba `size_usd` directamente a `OrderArgs.size`, pero `OrderArgs.size` espera **tokens (shares)**, no USD. `$2 → 2 tokens`, que está por debajo del mínimo de 5.
+2. El mínimo de Polymarket es **5 tokens**, no 5 dólares. A precio 0.495: `5 × $0.495 = $2.47 USD`.
+
+### Fix
+```python
+# OrderArgs.size es en tokens (shares)
+size_tokens = round(size_usd / price, 2)
+order_args = OrderArgs(token_id=..., price=price, size=size_tokens, ...)
+```
+`min_bet` dinámico: `dynamic_min = max(min_bet, 5 * price + 0.01)` ≈ $2.50 a precio par.
 
 ### Regla para el futuro
-> `min_bet` nunca puede ser inferior a $5 en Polymarket. El parámetro `dynamic_min = max(5.0, 5_tokens × price)` garantiza esto.
+> `OrderArgs.size` siempre en tokens. Convertir: `size_tokens = size_usd / price`. El mínimo es 5 tokens (~$2.50 a precio 0.50).
 
 ---
 
