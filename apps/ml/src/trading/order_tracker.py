@@ -68,7 +68,7 @@ def settle_live_trade(
     session.execute(
         update(LiveTrade)
         .where(LiveTrade.id == tid)
-        .values(outcome=outcome, pnl=pnl, settled_at=datetime.now(UTC))
+        .values(outcome=outcome, pnl=pnl, settled_at=datetime.now(UTC), status="settled")
     )
     session.commit()
     logger.info("Settled trade %s: outcome=%d pnl=%.4f", trade_id, outcome, pnl)

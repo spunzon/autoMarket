@@ -89,6 +89,28 @@ def _load_model() -> LogRegPredictor | None:
         db.close()
 
 
+def _fetch_outcome_from_clob(condition_id: str) -> int | None:
+    """Query CLOB API directly for market outcome. Returns 1 (Up) / 0 (Down) / None."""
+    import httpx
+    try:
+        resp = httpx.get(
+            f"https://clob.polymarket.com/markets/{condition_id}", timeout=5
+        )
+        resp.raise_for_status()
+        market = resp.json()
+        if not market.get("closed"):
+            return None
+        tokens = market.get("tokens", [])
+        winner_map = {t["outcome"].lower(): t.get("winner") for t in tokens}
+        if winner_map.get("up") is True:
+            return 1
+        if winner_map.get("down") is True:
+            return 0
+    except Exception as exc:
+        log.debug("[live_tick] CLOB outcome fetch failed for %s: %s", condition_id, exc)
+    return None
+
+
 def _settle_resolved(db: Session, notifier: TelegramNotifier) -> int:
     """Settle live trades whose market has ended and outcome is known."""
     unsettled = get_unsettled_trades(db)
@@ -99,14 +121,20 @@ def _settle_resolved(db: Session, notifier: TelegramNotifier) -> int:
             continue
         if trade.market_end_date and trade.market_end_date > now:
             continue
-        row = db.execute(sqlt(
-            "SELECT outcome FROM polymarket_market_snapshots "
-            "WHERE condition_id=:cid AND series_id=:sid "
-            "AND outcome IS NOT NULL LIMIT 1"
-        ), {"cid": str(trade.condition_id), "sid": SERIES_ID}).fetchone()
-        if row is None:
-            continue
-        outcome = int(row[0])
+
+        # Try CLOB API first (immediate, no snapshot delay)
+        outcome = _fetch_outcome_from_clob(str(trade.condition_id))
+
+        # Fallback to snapshot DB if CLOB didn't return result
+        if outcome is None:
+            row = db.execute(sqlt(
+                "SELECT outcome FROM polymarket_market_snapshots "
+                "WHERE condition_id=:cid AND series_id=:sid "
+                "AND outcome IS NOT NULL LIMIT 1"
+            ), {"cid": str(trade.condition_id), "sid": SERIES_ID}).fetchone()
+            if row is None:
+                continue
+            outcome = int(row[0])
         direction = str(trade.direction)
         entry_price = float(trade.entry_price)
         bet_size = float(trade.requested_size)
