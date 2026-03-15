@@ -166,10 +166,13 @@ def place_order(
 
     try:
         from py_clob_client.clob_types import OrderArgs
+        # OrderArgs.size is in tokens (shares), not USDC.
+        # Convert: size_tokens = size_usd / price, rounded to 2 decimal places.
+        size_tokens = round(size / price, 2)
         order_args = OrderArgs(
             token_id=token_id,
             price=price,
-            size=size,
+            size=size_tokens,
             side=order_side,
         )
         signed_order = client.create_order(order_args)

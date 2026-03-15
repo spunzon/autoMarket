@@ -205,7 +205,7 @@ def compute_bet(
     kelly_fraction: float = 0.25,
     max_position_pct: float = 0.08,
     max_bet_hard: float = 50.0,
-    min_bet: float = 5.0,
+    min_bet: float = 1.0,
     max_vol_fraction: float = 0.15,
     impact_thresh: float = 0.10,
     impact_spread: float = 0.015,
@@ -233,7 +233,8 @@ def compute_bet(
 
     bet = min(bet, max_bet_hard)
     # Polymarket minimum is 5 tokens; convert to USD at current price
-    dynamic_min = max(min_bet, math.ceil(5 * price * 100) / 100 + 0.01)
+    # e.g. at price=0.495 → 5 * 0.495 = $2.475 minimum
+    dynamic_min = max(min_bet, round(5 * price + 0.01, 2))
     if bet < dynamic_min:
         return None
 
