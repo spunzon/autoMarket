@@ -244,6 +244,35 @@ Esto es correcto para features calculadas (el 0 tiene significado real). Pero es
 
 ---
 
+## 12. Inference/Training code divergence — fixes not mirrored
+
+### Problema
+Fixes applied to the training loader (`smart_money_5m_loader.py`) during postmortem #1 were **not mirrored** in the inference code paths (`inference.py`, `paper_trading_tick.py`, `trading_helpers.py`). This created 4 CRITICAL train/inference mismatches:
+
+1. **CRITICAL-1:** `inference.py` used `end_date` (market close time) for BTC context features instead of `snapshot_time`
+2. **CRITICAL-2:** `inference.py` used all snapshots for evolution features instead of `evo_snaps[:2]`
+3. **CRITICAL-3:** `inference.py` + `paper_trading_tick.py` included PnL-leaky features (used `FEATURE_NAMES` instead of `CLEAN_FEATURES`)
+4. **CRITICAL-4:** `trading_helpers.py` did not call `compute_basis_features()` — basis features defaulted to 0.0 at inference
+
+### Impacto
+- Paper trading predictions used different feature computation than training — model predictions were unreliable
+- Basis features (sm5_btc_basis, sm5_btc_basis_change_15m, sm5_btc_funding_premium) always 0.0 at inference despite having real values during training
+- Feature vector dimension mismatch risk (21 vs 17 features) between code paths
+
+### Fix aplicado
+- `inference.py`: use `last_snap_time` (not `end_date`) for BTC context and kline queries
+- `inference.py`: `compute_evolution_features(evo_snaps[:2])`
+- `inference.py`: return only `CLEAN_FEATURES` (exclude PnL features)
+- `paper_trading_tick.py`: import and use `CLEAN_FEATURES` from inference
+- `trading_helpers.py`: added `fetch_perp_klines()` + `compute_basis_features()` call
+- Created `scripts/verify_feature_parity.py` — automated parity check between training and inference
+- Added Training/Inference Parity Checklist to audit report
+
+### Regla para el futuro
+> **Any fix to the training feature pipeline MUST be mirrored in ALL inference code paths.** Run `python scripts/verify_feature_parity.py` after any feature engineering change to verify parity.
+
+---
+
 ## Resumen de deuda técnica pendiente
 
 | # | Problema | Estado |

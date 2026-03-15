@@ -6,6 +6,13 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-03-15
 
+### fix: Audit CRITICAL-1..4 — inference/training parity
+
+- Verified all 4 CRITICAL code fixes are in place (inference.py, paper_trading_tick.py, trading_helpers.py)
+- Created `scripts/verify_feature_parity.py` — automated parity check between training and inference paths
+- Added Training/Inference Parity Checklist to `docs/audit/training_pipeline_audit_2026-03-15.md`
+- Added postmortem issue #12: inference/training code divergence
+
 ### audit: Training pipeline audit — 4 CRITICAL fixes
 
 - Full audit of training pipeline for data leakage, label errors, temporal issues (20 checklist items)

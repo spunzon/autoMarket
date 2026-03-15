@@ -218,3 +218,16 @@ The training loader (`smart_money_5m_loader.py`) has been correctly patched for 
 | Label definition | ✅ Clean | outcome=1=Up consistent between training and live |
 | `compute_basis_features()` | ✅ Clean | Correct timestamp alignment, no look-ahead |
 | `compute_holder_features()` | ✅ Clean | Uses pre-market snapshot holders only |
+
+---
+
+## Training/Inference Parity Checklist
+
+Verify before deploying a new model:
+
+- [ ] Training loader and inference code use same snapshot_time (not end_date) for BTC features
+- [ ] Training loader and inference code use evo_snaps[:2] (not all snapshots)
+- [ ] Training loader and inference code use same CLEAN_FEATURES (same feature exclusions)
+- [ ] All features in CLEAN_FEATURES are computed at inference time (none silently default to 0)
+- [ ] compute_features() in trading_helpers.py matches build_feature_matrix() in loader
+- [ ] After any change to feature engineering, run: `python scripts/verify_feature_parity.py`
