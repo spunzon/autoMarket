@@ -19,6 +19,7 @@ from src.data.db.session import SessionLocal
 from src.features.smart_money_5m_loader import (
     build_feature_matrix,
     load_btc_klines_5m,
+    load_perp_klines_5m,
     load_resolved_markets_batch,
 )
 from src.models.logreg import LogRegPredictor
@@ -35,9 +36,28 @@ def main():
     start_dt = bundles[0].end_date - timedelta(hours=2)
     end_dt = bundles[-1].end_date + timedelta(hours=1)
     klines = load_btc_klines_5m(start_dt, end_dt)
+    perp_klines = load_perp_klines_5m(start_dt, end_dt)
+    print(f"  Perp klines: {len(perp_klines)} rows")
 
-    X, y, feature_names = build_feature_matrix(bundles, klines)
+    X, y, feature_names = build_feature_matrix(bundles, klines, perp_klines)
     print(f"  Dataset: {len(X)} × {X.shape[1]} features")
+
+    # Step 6: Feature correlation with outcome
+    print("\n--- Feature correlation with outcome ---")
+    basis_features = ["sm5_btc_basis", "sm5_btc_basis_change_15m", "sm5_btc_funding_premium"]
+    for fname in basis_features:
+        if fname in feature_names:
+            idx = feature_names.index(fname)
+            col = X[:, idx]
+            valid = ~np.isnan(col) & (col != 0.0)
+            if valid.sum() > 10:
+                corr = float(np.corrcoef(col[valid], y[valid])[0, 1])
+                print(f"  {fname}: corr={corr:.4f} (n={valid.sum()})")
+            else:
+                print(f"  {fname}: insufficient non-null data (n={valid.sum()})")
+
+    PREV_BEST_AUC = 0.5007
+    print(f"\n  Previous best clean AUC (sm5_logreg_clean v2): {PREV_BEST_AUC}")
 
     # Walk-forward CV
     tscv = TimeSeriesSplit(n_splits=5, test_size=288)
@@ -51,7 +71,9 @@ def main():
         print(f"  Fold {fold}: AUC={auc:.4f}")
 
     mean_auc = float(np.mean(aucs))
-    print(f"  CV AUC medio: {mean_auc:.4f}")
+    print(f"\n  CV AUC medio: {mean_auc:.4f}")
+    delta = mean_auc - PREV_BEST_AUC
+    print(f"  Delta vs previous: {delta:+.4f}")
 
     # Modelo final sobre todos los datos
     print("Entrenando modelo final...")
@@ -60,6 +82,15 @@ def main():
 
     train_probs = model.predict_proba(X)
     train_brier = float(np.mean((train_probs - y) ** 2))
+
+    # Feature importances (LogReg coefficients)
+    print("\n--- Feature importances (|coef|) ---")
+    if hasattr(model, "_pipeline") and model._pipeline is not None:
+        coefs = model._pipeline.named_steps["clf"].coef_[0]
+        importance = sorted(zip(feature_names, coefs), key=lambda x: abs(x[1]), reverse=True)
+        for fname, coef in importance:
+            marker = " <<<" if fname in basis_features else ""
+            print(f"  {fname:35s} {coef:+.4f}{marker}")
 
     db = SessionLocal()
     try:

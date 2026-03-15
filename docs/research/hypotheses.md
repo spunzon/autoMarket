@@ -504,3 +504,19 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - Config C_full (completo): 0.664 — señal real (requiere combinación de todos los grupos)
 - Features PnL excluidas permanentemente hasta reconstrucción histórica
 - Modelo `sm5_logreg_clean v1` en producción desde 2026-03-14 15:01 UTC
+
+---
+
+## H-026: BTC Basis (perp/spot) como señal de apalancamiento
+
+**Motivación:** El basis perp/spot mide la prima que los traders pagan por exposición apalancada. Un basis positivo y creciente sugiere presión compradora apalancada; un basis negativo o comprimido puede preceder reversión.
+**Features:** `btc_basis` (perp_close - spot_close)/spot_close, `btc_basis_change_15m` (cambio en 3 velas), `btc_funding_premium` (basis anualizado como proxy de funding rate).
+**Diferencia respecto a H-002:** H-002 usó funding rates discretos (cada 8h) sin señal. H-026 usa el basis continuo 5m como proxy sintético de funding.
+**Estado:** 🧪 EN PRUEBA (EXP-018, 2026-03-15)
+
+**Resultado preliminar (EXP-018):**
+- CV AUC: 0.5322 (+0.0315 vs anterior 0.5007) — mayor delta individual en pipeline sm5
+- Correlaciones modestas (0.04) pero consistentes
+- `btc_basis` y `btc_funding_premium` son linealmente idénticos; evaluar consolidar en una sola feature
+- Modelo `sm5_logreg_clean v4` en producción desde 2026-03-15
+**Umbral confirmación:** AUC sostenida > 0.53 en validación con más datos (~30+ días).

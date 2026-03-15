@@ -17,6 +17,7 @@ from sqlalchemy import text
 from src.data.db.session import SessionLocal
 from src.features.smart_money_5m import (
     FEATURE_NAMES,
+    compute_basis_features,
     compute_btc_context_features,
     compute_evolution_features,
     compute_holder_features,
@@ -184,9 +185,33 @@ def load_btc_klines_5m(start: datetime, end: datetime) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["timestamp", "close", "volume"])
 
 
+def load_perp_klines_5m(start: datetime, end: datetime) -> pd.DataFrame:
+    """Load 5m BTCUSDT_PERP klines between start and end."""
+    session = SessionLocal()
+    try:
+        rows = session.execute(
+            text(
+                "SELECT timestamp, close, volume "
+                "FROM raw_klines "
+                "WHERE symbol = 'BTCUSDT_PERP' AND interval = '5m' "
+                "  AND timestamp >= :start AND timestamp <= :end "
+                "ORDER BY timestamp ASC"
+            ),
+            {"start": start, "end": end},
+        ).fetchall()
+    finally:
+        session.close()
+
+    if not rows:
+        return pd.DataFrame(columns=["timestamp", "close", "volume"])
+
+    return pd.DataFrame(rows, columns=["timestamp", "close", "volume"])
+
+
 def build_feature_matrix(
     bundles: list[MarketBundle],
     klines: pd.DataFrame,
+    perp_klines: pd.DataFrame | None = None,
 ) -> tuple[np.ndarray, np.ndarray, list[str]]:
     """Build X, y matrices from market bundles.
 
@@ -247,6 +272,7 @@ def build_feature_matrix(
 
         # FIX: use pre-market snapshot_time, NOT end_date
         feats.update(compute_btc_context_features(klines, pre_snap["snapshot_time"]))
+        feats.update(compute_basis_features(klines, perp_klines, pre_snap["snapshot_time"]))
         feats.update(compute_temporal_features_5m(pre_snap["snapshot_time"]))
 
         # Build row using only clean (non-leaky) features

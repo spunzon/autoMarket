@@ -6,6 +6,15 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-03-15
 
+### research: EXP-018 — BTC basis features (perp/spot) + retrain sm5_logreg_clean v4
+
+- Added `btc_basis`, `btc_basis_change_15m`, `btc_funding_premium` to `smart_money_5m.py` via `compute_basis_features()`
+- Updated `smart_money_5m_loader.py` to fetch BTCUSDT_PERP 5m klines and pass them through the feature pipeline
+- CV AUC improved from 0.5007 → **0.5322** (+0.0315) — largest single-experiment delta in sm5 pipeline
+- Feature correlations with target: btc_basis/btc_funding_premium +0.041, btc_basis_change_15m +0.024
+- Model saved as `sm5_logreg_clean v4` (5 079 samples, 20 clean features)
+- Registered H-026 hypothesis in `hypotheses.md`
+
 ### feat: EXP-018 — New Data Collectors (orderbook, perp klines, liquidations, deribit)
 
 - Created `src/data/collectors/orderbook.py` — Binance spot order book depth collector with imbalance metrics at 0.5%, 1%, 2% bands

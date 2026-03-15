@@ -204,6 +204,66 @@ def compute_btc_context_features(
     return result
 
 
+def compute_basis_features(
+    klines_5m_df: pd.DataFrame,
+    perp_klines_df: pd.DataFrame,
+    end_time: datetime,
+) -> dict[str, float | None]:
+    """3 features from BTC perp/spot basis.
+
+    Returns:
+        btc_basis: (perp_close - spot_close) / spot_close at T-10m snapshot
+        btc_basis_change_15m: change in basis over last 15m (3 candles)
+        btc_funding_premium: basis annualized (basis * 365 * 24 * 12) as proxy
+    """
+    none_result: dict[str, float | None] = {
+        f"{_P}btc_basis": None,
+        f"{_P}btc_basis_change_15m": None,
+        f"{_P}btc_funding_premium": None,
+    }
+
+    if klines_5m_df is None or perp_klines_df is None:
+        return none_result
+    if len(klines_5m_df) < 2 or len(perp_klines_df) < 2:
+        return none_result
+
+    # Filter to candles completed before end_time
+    spot = klines_5m_df.loc[klines_5m_df["timestamp"] <= end_time].copy()
+    perp = perp_klines_df.loc[perp_klines_df["timestamp"] <= end_time].copy()
+
+    if len(spot) < 1 or len(perp) < 1:
+        return none_result
+
+    # Merge on nearest timestamp
+    spot = spot.sort_values("timestamp")
+    perp = perp.sort_values("timestamp")
+    merged = pd.merge_asof(
+        spot, perp, on="timestamp", suffixes=("_spot", "_perp"), direction="nearest"
+    )
+
+    if len(merged) < 1:
+        return none_result
+
+    # Compute basis series
+    merged["basis"] = (merged["close_perp"] - merged["close_spot"]) / merged["close_spot"]
+
+    basis_now = float(merged["basis"].iloc[-1])
+    result: dict[str, float | None] = {}
+    result[f"{_P}btc_basis"] = basis_now
+
+    # basis_change_15m: 3 candles back
+    if len(merged) >= 4:
+        basis_3_ago = float(merged["basis"].iloc[-4])
+        result[f"{_P}btc_basis_change_15m"] = basis_now - basis_3_ago
+    else:
+        result[f"{_P}btc_basis_change_15m"] = None
+
+    # funding_premium: annualized
+    result[f"{_P}btc_funding_premium"] = basis_now * 365 * 24 * 12
+
+    return result
+
+
 def compute_temporal_features_5m(
     end_time: datetime,
 ) -> dict[str, float | None]:
@@ -240,6 +300,10 @@ FEATURE_NAMES: list[str] = [
     f"{_P}btc_return_1h",
     f"{_P}btc_volatility_5m",
     f"{_P}btc_volume_ratio",
+    # BTC basis (3)
+    f"{_P}btc_basis",
+    f"{_P}btc_basis_change_15m",
+    f"{_P}btc_funding_premium",
     # Temporal (2)
     f"{_P}hour_sin",
     f"{_P}hour_cos",

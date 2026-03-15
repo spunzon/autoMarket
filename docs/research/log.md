@@ -880,3 +880,46 @@ Top 5: btc_return_5m (14.1%), btc_return_15m (12.6%), up_price (9.2%), btc_retur
 docker compose exec ml-api python scripts/train_h025_smart_money_5m.py
 ```
 Si AUC se mantiene > 0.55 con 4+ folds → H-025 confirmada. Si cae < 0.52 → ruido estadístico (como EXP-015/016).
+
+---
+
+## EXP-018 — BTC Basis Features (perp/spot) + Retrain sm5_logreg_clean
+
+- **Fecha:** 2026-03-15
+- **Hipótesis:** H-026 — El basis perp/spot de BTC (diferencia entre precio futuro perpetuo y spot) codifica el sentimiento de apalancamiento y predice la dirección del mercado 5m.
+- **Script:** `scripts/train_and_save_clean_logreg.py`
+- **Modelo guardado:** `sm5_logreg_clean v4`
+
+### Features añadidas (3)
+
+| Feature | Descripción | Corr target |
+|---------|-------------|-------------|
+| btc_basis | (perp_close - spot_close) / spot_close en T-10m | +0.0406 |
+| btc_basis_change_15m | Cambio de basis en las últimas 3 velas 5m | +0.0244 |
+| btc_funding_premium | Basis anualizado (basis × 365×24×12) — proxy de funding | +0.0406 |
+
+### Resultados
+
+| Métrica | Valor |
+|---------|-------|
+| CV AUC (anterior, v3) | 0.5007 |
+| CV AUC (nuevo, v4) | **0.5322** |
+| Delta | **+0.0315** |
+| Muestras | 5 079 |
+| Features totales | 20 (clean) |
+
+### Feature importances (nuevas)
+
+| Feature | Importancia (coef LogReg) |
+|---------|--------------------------|
+| btc_basis | +0.0376 |
+| btc_funding_premium | +0.0376 |
+| btc_basis_change_15m | -0.0007 |
+
+### Conclusiones
+
+- **Delta +0.031 AUC** es el mayor salto en un solo experimento del pipeline sm5 — señal positiva.
+- `btc_basis` y `btc_funding_premium` son linealmente idénticos (funding_premium = basis × constante), por lo que comparten coeficiente e importancia. Considerar eliminar uno para reducir redundancia.
+- `btc_basis_change_15m` aporta señal negativa marginal; puede añadir ruido. Evaluar en próxima iteración.
+- La correlación de 0.04 es modesta pero consistente. El modelo v4 entra en producción.
+- **Siguiente:** Confirmar edge con más datos; evaluar si btc_basis_change_15m merece mantenerse.

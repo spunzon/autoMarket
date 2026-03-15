@@ -136,6 +136,14 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | sm5_hour_sin | SM 5m / Temporal | 017 | — | 🧪 | sin(2π × hour/24) |
 | sm5_hour_cos | SM 5m / Temporal | 017 | — | 🧪 | cos(2π × hour/24) |
 
+## Basis / Perp-Spot Features (H-026 / EXP-018)
+
+| Feature | Categoría | EXP | Importancia | Veredicto | Notas |
+|---------|-----------|-----|-------------|-----------|-------|
+| btc_basis | Derivados/Basis | 018 | 3.76% | 🧪 | (perp_close - spot_close) / spot_close en T-10m. Corr 0.0406. |
+| btc_basis_change_15m | Derivados/Basis | 018 | -0.07% | 🧪 | Cambio de basis en últimas 3 velas (15m). Corr 0.0244. Casi sin contribución. |
+| btc_funding_premium | Derivados/Basis | 018 | 3.76% | 🧪 | Basis anualizado (basis × 365×24×12). Corr 0.0406. Idéntico a btc_basis (proxy). |
+
 ## Features pendientes de evaluar
 
 | Feature candidata | Categoría | Hipótesis | Estado |

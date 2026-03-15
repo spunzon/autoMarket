@@ -13,6 +13,7 @@ import pytest
 
 from src.features.smart_money_5m import (
     FEATURE_NAMES,
+    compute_basis_features,
     compute_btc_context_features,
     compute_evolution_features,
     compute_holder_features,
@@ -268,7 +269,7 @@ class TestTemporalFeatures:
 
 class TestFeatureNames:
     def test_count(self):
-        assert len(FEATURE_NAMES) == 21
+        assert len(FEATURE_NAMES) == 24
 
     def test_all_prefixed(self):
         for name in FEATURE_NAMES:
@@ -303,6 +304,14 @@ class TestFeatureNames:
         )
         dt = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
         all_feats.update(compute_btc_context_features(klines, dt))
+        perp_klines = pd.DataFrame(
+            {
+                "timestamp": pd.date_range("2026-01-01", periods=20, freq="5min", tz="UTC"),
+                "close": np.ones(20) * 50010,
+                "volume": np.ones(20) * 80,
+            }
+        )
+        all_feats.update(compute_basis_features(klines, perp_klines, dt))
         all_feats.update(compute_temporal_features_5m(dt))
 
         for name in FEATURE_NAMES:
