@@ -6,6 +6,33 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-03-15
 
+### audit: premarket_1h v4 LEAKAGE FOUND — AUC 0.600 was fake
+
+- **Leakage source**: 427/4252 snapshots taken 1 min before market close had `up_price` encoding the outcome (avg 0.901 for Up, 0.141 for Down)
+- **Fix**: Added `min_gap_minutes=60` filter to `load_all_hourly_snapshots()` — excludes snapshots < 60 min before close
+- **Corrected AUC: 0.521** (was 0.600). Real signal is ~0.02 above random, consistent with v2 baseline (0.516)
+- All experiments (EXP-021 to EXP-025) show train AUC ~0.97 vs CV AUC ~0.52 → severe overfitting
+- Fixed misleading comment in training script (said GroupKFold, was TimeSeriesSplit)
+- Full audit report: `docs/audit/premarket_1h_v4_audit_2026-03-15.md`
+
+### research: EXP-021 to EXP-025 — 1h market experiments
+
+- **EXP-021**: Retrained premarket_1h with ALL 4,252 snapshots (was 398) → AUC 0.5853 (+0.069) ⚠️ LEAKY
+- **EXP-022**: Added funding rate features (4) → **AUC 0.5998** (+0.0145) ⚠️ LEAKY — v4 activated then invalidated
+- **EXP-023**: Added L/S ratio features (4) → AUC 0.5744 ⚠️ LEAKY
+- **EXP-024**: Added 1h basis features (3) → AUC 0.5780 ⚠️ LEAKY
+- **EXP-025**: Added ETH/BTC features (3) → AUC 0.5819 ⚠️ LEAKY
+- Created `src/features/premarket_1h.py` (14 new feature functions) and `premarket_1h_loader.py` (batch data loader for 1h model)
+- Updated paper trading tick to dynamically compute new features based on active model's feature set
+- Key insight: funding rate is useful for 1h Polymarket prediction despite being useless for kline-based prediction (H-002)
+
+### feat: Backfill 4h klines + add to continuous collector
+
+- Created `scripts/backfill_4h_klines.py`: backfills 365 days of BTCUSDT 4h, ETHUSDT 4h (spot), and BTCUSDT_PERP 4h (futures) klines; also backfills BTCUSDT 15m if < 1000 rows exist
+- Added 4h interval to continuous spot collector (`collector.py`): BTC 4h + ETH 4h
+- Added 4h interval to continuous perp collector (`collector_new_data.py`): BTCUSDT_PERP 4h
+- Updated test assertions for new kline job count
+
 ### research: EXP-020 — Extended signal scan + derived features + alt architectures
 
 - Extended `scan_hypotheses.py` with `--extended` flag: scans 7 derived signal categories (rolling taker imbalance, funding momentum, VWAP deviation, ETH/BTC spread, feature interactions, OI change rate, L/S ratio momentum)

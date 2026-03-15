@@ -1013,3 +1013,127 @@ Si AUC se mantiene > 0.55 con 4+ folds → H-025 confirmada. Si cae < 0.52 → r
 - **Polynomial features:** sm5_logreg_poly has massive overfit (train AUC=0.654 vs CV AUC=0.517, gap=0.137). The 32-feature space creates ~528 polynomial features, too many for 5,104 samples.
 - **LightGBM light:** Even with strong regularization (n_estimators=50, max_depth=3, min_child_samples=100), train AUC=0.645 vs CV AUC=0.500 — still overfitting.
 - **Conclusion:** The sm5_logreg_clean v6 (EXP-019) remains the best model. Adding more features does not help. The bottleneck is likely the small training set (5,104 markets) and the weak signal-to-noise ratio in Polymarket markets. More data accumulation or different prediction targets may be needed.
+
+---
+
+## EXP-021 — Retrain premarket_1h with ALL snapshots (4,252 samples)
+- **Fecha:** 2026-03-15
+- **Hipótesis:** Using all 4,252 snapshots (10 per market) instead of 1 per market (398) should improve the model by providing 10x more training data.
+- **Setup:**
+  - Model: LightGBM (GradientBoostPredictor, default params)
+  - Features: 14 base pre-market (holder 4 + market 3 + BTC context 5 + temporal 2)
+  - Data: 4,252 snapshots from 428 resolved hourly markets, series 10114
+  - Validation: Walk-forward, 5 splits (TimeSeriesSplit)
+  - Target: 1,987 up (46.7%) / 2,265 down (53.3%)
+- **Resultado:**
+  | Métrica | EXP-021 | premarket_1h v2 (old) |
+  |---------|---------|----------------------|
+  | CV AUC | **0.5853** | 0.516 |
+  | CV Brier | 0.2660 | — |
+  | n | 4,252 | 398 |
+- **Top features:** sm5_volume (18.3%), sm5_btc_volatility_5m (10.6%), sm5_hour_cos (10.5%), sm5_up_price (10.0%), sm5_btc_return_1h (9.9%)
+- **Conclusión:** Massive improvement (+0.069 AUC) from using all snapshots. The previous model was severely undertrained. Saved as premarket_1h v3.
+
+---
+
+## EXP-022 — Add funding rate features to premarket_1h
+- **Fecha:** 2026-03-15
+- **Hipótesis:** Funding rate direction and extremes may predict hourly BTC movement (contrarian signal).
+- **Setup:**
+  - Features: 18 (14 base + 4 funding: rate, change_8h, zscore, direction)
+  - Data: 4,252 snapshots, 77 funding rows available
+  - Leakage check: PASS — funding published at 00/08/16 UTC, always known at snapshot time
+- **Resultado:**
+  | Métrica | EXP-022 | EXP-021 (baseline) |
+  |---------|---------|-------------------|
+  | CV AUC | **0.5998** | 0.5853 |
+  | CV Brier | 0.2783 | 0.2660 |
+- **Top features:** sm5_volume (14.4%), **p1h_funding_rate (11.2%)**, sm5_hour_cos (8.2%), **p1h_funding_change_8h (7.2%)**, **p1h_funding_zscore (6.0%)**
+- **Conclusión:** Funding rate adds +0.0145 AUC — the best 1h model so far. All 3 funding features are actively used. Note: H-002 found funding useless for the original kline-based prediction (EXP-002), but it works for the Polymarket snapshot approach. Saved as premarket_1h v4. **Best model overall.**
+
+---
+
+## EXP-023 — Add L/S ratio features to premarket_1h
+- **Fecha:** 2026-03-15
+- **Hipótesis:** Binance top_account L/S ratio changes predict Polymarket hourly outcome.
+- **Setup:**
+  - Features: 22 (18 from EXP-022 + 4 L/S: ratio, change_1h, change_4h, extreme)
+  - Data: 4,252 snapshots, 432 L/S rows available
+  - Leakage check: LOW — uses 1h lag for safety (snapshot_time - 1h)
+- **Resultado:**
+  | Métrica | EXP-023 | EXP-022 (baseline) |
+  |---------|---------|-------------------|
+  | CV AUC | 0.5744 | **0.5998** |
+  | CV Brier | 0.3052 | 0.2783 |
+- **Top features:** p1h_ls_ratio_change_1h (8.8%), p1h_ls_ratio_change_4h (8.8%), p1h_ls_ratio (8.5%)
+- **Conclusión:** L/S features are heavily used by the model but actually DEGRADE performance (-0.025 AUC). Likely overfitting with 22 features on this data. The 1h lag may also reduce their predictive power. Saved as premarket_1h v5.
+
+---
+
+## EXP-024 — Add 1h basis features to premarket_1h
+- **Fecha:** 2026-03-15
+- **Hipótesis:** 1h perp/spot basis and its change predict hourly direction.
+- **Setup:**
+  - Features: 25 (22 from EXP-023 + 3 basis: basis_1h, change_4h, funding_premium_ann)
+  - Data: 4,252 snapshots, 451 1h klines (spot + perp)
+  - Leakage check: PASS — historical candles only
+- **Resultado:**
+  | Métrica | EXP-024 | EXP-022 (baseline) |
+  |---------|---------|-------------------|
+  | CV AUC | 0.5780 | **0.5998** |
+  | CV Brier | 0.3041 | 0.2783 |
+- **Top features:** p1h_btc_basis_1h (7.3%), p1h_btc_basis_change_4h (5.9%)
+- **Conclusión:** Basis features don't recover the L/S degradation. With 25 features the model is likely overfitting. Saved as premarket_1h v6.
+
+---
+
+## EXP-025 — Add ETH/BTC relative features to premarket_1h
+- **Fecha:** 2026-03-15
+- **Hipótesis:** ETH/BTC spread and correlation are lead/lag indicators for BTC direction.
+- **Setup:**
+  - Features: 28 (25 from EXP-024 + 3 ETH/BTC: spread_1h, spread_4h, corr_24h)
+  - Data: 4,252 snapshots, 451 ETH 1h klines
+  - Leakage check: PASS — historical candles only
+- **Resultado:**
+  | Métrica | EXP-025 | EXP-022 (baseline) |
+  |---------|---------|-------------------|
+  | CV AUC | 0.5819 | **0.5998** |
+  | CV Brier | 0.3064 | 0.2783 |
+- **Top features:** p1h_eth_btc_corr_24h (8.0%), p1h_eth_btc_spread_4h (4.6%)
+- **Conclusión:** ETH/BTC features are actively used (corr_24h is #2) but still below the EXP-022 peak. The cumulative addition of features degrades performance — diminishing returns + overfitting. Saved as premarket_1h v7.
+
+### EXP-021–025 Summary
+
+| Model | AUC | n | Features |
+|-------|-----|---|----------|
+| premarket_1h v2 (old) | 0.516 | 398 | 14 base |
+| premarket_1h v3 (EXP-021) | 0.5853 | 4,252 | 14 base (more data) |
+| **premarket_1h v4 (EXP-022)** | **0.5998** | 4,252 | **18 (+funding)** |
+| premarket_1h v5 (EXP-023) | 0.5744 | 4,252 | 22 (+L/S) |
+| premarket_1h v6 (EXP-024) | 0.5780 | 4,252 | 25 (+basis) |
+| premarket_1h v7 (EXP-025) | 0.5819 | 4,252 | 28 (+ETH/BTC) |
+
+**~~Best model: premarket_1h v4 (AUC=0.5998) — activated.~~**
+
+**INVALIDATED — LEAKAGE FOUND (2026-03-15 audit)**
+
+All EXP-021 to EXP-025 results above are inflated due to close-to-resolution snapshots (1 min before close, up_price reveals outcome). After filtering to gap >= 60 min:
+
+| Model | Leaky AUC | Corrected AUC | n (corrected) |
+|-------|-----------|---------------|---------------|
+| EXP-021 (base) | 0.5853 | **0.5115** | 3,825 |
+| EXP-022 (+funding) | 0.5998 | **0.5211** | 3,825 |
+| EXP-023 (+L/S) | 0.5744 | **0.5214** | 3,825 |
+| EXP-024 (+basis) | 0.5780 | **0.5214** | 3,825 |
+| EXP-025 (+ETH/BTC) | 0.5819 | **0.5200** | 3,825 |
+
+Corrected best: EXP-023/024 at AUC 0.5214 — barely above random. Real signal is ~0.02 AUC above chance.
+All models show train AUC ~0.97 vs CV AUC ~0.52 (gap=0.45) → severe LightGBM overfitting.
+
+See: `docs/audit/premarket_1h_v4_audit_2026-03-15.md`
+
+Key lessons:
+1. **Never include close-to-resolution snapshots** — market price at close is outcome information
+2. Using all snapshots (not just 1 per market) does NOT help when there's no real signal to learn
+3. None of the new feature groups (funding, L/S, basis, ETH/BTC) provide meaningful signal for hourly prediction at 60+ min before close
+4. Future work: try GroupKFold by condition_id, logistic regression (less overfitting), or focus on 5m model where real signal exists
