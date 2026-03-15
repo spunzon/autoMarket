@@ -275,7 +275,12 @@ def build_feature_matrix(
         feats.update(compute_basis_features(klines, perp_klines, pre_snap["snapshot_time"]))
         feats.update(compute_temporal_features_5m(pre_snap["snapshot_time"]))
 
-        # Build row using only clean (non-leaky) features
+        # Build row using only clean (non-leaky) features.
+        # WARNING: missing features default to 0.0.
+        # Only include features in clean_feature_names if they have real historical
+        # coverage for the full training period (>80% non-null).
+        # Features without sufficient history (e.g. orderbook, deribit, liquidations)
+        # must be excluded until 30+ days of real data exist — see postmortem #11.
         row = [feats.get(name, 0.0) or 0.0 for name in clean_feature_names]
         x_rows.append(row)
         y_vec.append(bundle.outcome)

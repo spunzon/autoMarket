@@ -210,6 +210,40 @@ El modelo depende principalmente de una feature que no tiene señal en el moment
 
 ---
 
+---
+
+## 11. Features con dato ausente — imputación incorrecta con 0
+
+### Problema
+`smart_money_5m_loader.py` imputa features ausentes con 0:
+```python
+row = [feats.get(name, 0.0) or 0.0 for name in clean_feature_names]
+```
+
+Esto es correcto para features calculadas (el 0 tiene significado real). Pero es incorrecto para features de nuevas fuentes de datos que aún no tienen historial (order book, Deribit, liquidaciones): el modelo aprende "0 = valor normal" cuando en realidad "0 = dato ausente".
+
+### Cuándo ocurre
+- Se añade una nueva feature a FEATURE_NAMES antes de tener datos históricos
+- El training set incluye periodos donde esa feature no existía (valor 0 por ausencia)
+- El modelo aprende una correlación espuria entre feature=0 y el outcome
+
+### Reglas para features nuevas
+
+**Opción A — Sin historial suficiente:** Excluir la feature del training hasta tener ≥30 días de datos reales. Añadirla a `PNL_FEATURES` o lista similar de exclusión temporal.
+
+**Opción B — Con historial parcial:** Filtrar el training set para usar solo el periodo donde la feature tiene cobertura real. Añadir un parámetro `training_start_date` al loader.
+
+**Opción C — Dato faltante ocasional:** Imputar con mediana del training set (no con 0). Usar `sklearn.impute.SimpleImputer(strategy='median')` en el pipeline.
+
+### Aplicación a EXP-018
+- **btc_basis**: válido — BTCUSDT_PERP tiene backfill de 180 días, cobertura casi completa
+- **order book, Deribit, liquidaciones**: NO incluir en training hasta tener 30+ días de datos reales. Usar Opción A hasta entonces.
+
+### Regla definitiva
+> Antes de añadir una feature nueva al modelo, verificar que tiene cobertura real en >80% del periodo de training. Si no, excluirla con un comentario explicando cuándo estará lista.
+
+---
+
 ## Resumen de deuda técnica pendiente
 
 | # | Problema | Estado |
