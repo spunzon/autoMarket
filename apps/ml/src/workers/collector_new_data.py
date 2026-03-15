@@ -1,7 +1,12 @@
-"""EXP-018 new data collection: perp klines, orderbook, liquidations, Deribit.
+"""EXP-018 new data collection: perp klines, orderbook, Deribit.
 
 Split from collector.py to keep files under 300 lines.
 Called by collect_tick() in the main collector module.
+
+NOTE: Liquidations collector disabled — Binance /fapi/v1/allForceOrders endpoint
+deprecated (returns 400 "out of maintenance"). Historical REST endpoint unavailable.
+Alternative would be WebSocket stream btcusdt@forceOrder, but requires persistent
+connection + no backfill possible. Liquidations excluded from all models.
 """
 
 from __future__ import annotations
@@ -12,11 +17,9 @@ from datetime import datetime, timedelta
 
 from src.data.collectors.binance import BinanceCollector
 from src.data.collectors.deribit import DeribitCollector
-from src.data.collectors.liquidations import LiquidationsCollector
 from src.data.collectors.orderbook import OrderbookCollector
 from src.data.db.queries import (
     insert_deribit_options,
-    insert_liquidations,
     insert_orderbook,
     upsert_klines,
 )
@@ -94,20 +97,8 @@ async def collect_new_data(
     except Exception:
         logger.exception("Failed to collect order book")
 
-    # -- Liquidations (every tick, authenticated endpoint) ---------------
-    try:
-        liq_collector = LiquidationsCollector(symbol="BTCUSDT")
-        liqs = await liq_collector.fetch_recent_liquidations(limit=1000)
-        if liqs:
-            session = SessionLocal()
-            try:
-                inserted = insert_liquidations(session, liqs)
-            finally:
-                session.close()
-            report_tick("liquidations", inserted, now)
-        logger.info("Liquidations: %d events", len(liqs))
-    except Exception:
-        logger.exception("Failed to collect liquidations")
+    # -- Liquidations: DISABLED — Binance allForceOrders endpoint deprecated (400) --
+    # To re-enable: implement WebSocket stream btcusdt@forceOrder instead.
 
     # -- Deribit Options (every ~5 minutes) ----------------------------
     if _should_fetch_deribit(now):
