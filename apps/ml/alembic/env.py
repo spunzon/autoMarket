@@ -5,6 +5,7 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from src.data.db.models import Base
+from src.data.db.models_touch import BtcTouchMarket  # noqa: F401 — register with Base
 
 config = context.config
 

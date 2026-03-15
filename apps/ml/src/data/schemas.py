@@ -151,6 +151,20 @@ class TraderStatsData(BaseModel):
     verified_badge: bool = False
 
 
+class TouchMarketData(BaseModel):
+    """Parsed touch market from Gamma API (series 10016)."""
+
+    condition_id: str
+    title: str
+    end_date: str
+    creation_date: str = ""
+    target_price: float
+    resolved: bool = False
+    outcome: int | None = None
+    market_price: float | None = None
+    volume: float = 0.0
+
+
 class FeatureVector(BaseModel):
     """Computed feature vector for a single timestamp."""
 

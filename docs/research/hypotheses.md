@@ -22,6 +22,7 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
   - Prioridad: ~~Alta~~ Cerrada
   - Estado: ❌ — Todas las features de funding con importancia 0 en LightGBM. Sin señal.
   - Implementación: Extendido `src/features/volume.py` con 4 features adicionales
+  - **Update EXP-022:** Funding DOES work for premarket_1h (Polymarket snapshots). AUC 0.5998 (+0.0145 vs base). Context matters: useless for kline prediction, useful for market snapshot prediction.
 
 - [x] **H-003: Order flow imbalance en ventana corta** → ❌ EXP-007
   - Idea: Ratio agresivo compra/venta en ventanas de 5-15min predice dirección inmediata
@@ -537,3 +538,15 @@ Ideas pendientes de probar, priorizadas. Antes de implementar algo nuevo, revisa
 - Alternative architectures (polynomial LogReg, regularized LightGBM) also degrade
 
 **Lección:** High scanner ρ on raw time series data is necessary but not sufficient for Polymarket feature improvement. The scanner and model operate on fundamentally different data slices.
+
+---
+
+## H-028: Black-Scholes touch probability for barrier option markets (series 10016)
+
+- **Origen:** Polymarket "Bitcoin Hit Price Monthly" (series 10016) are barrier options — "Will BTC touch $X by month end?" The key inputs are distance to barrier, realized volatility, and time remaining.
+- **Idea:** Black-Scholes barrier touch formula gives theoretical probability. If our vol estimate is better than the crowd's, BS_prob will be miscalibrated vs market price, creating exploitable edge.
+- **Features:** `abs_distance_pct`, `btc_vol_24h/7d/30d`, `days_remaining`, `bs_prob_nodrift`, `bs_prob_withdrift`, `distance_pct` (sign = up vs down barrier)
+- **Validación:** Fetch all historical resolved markets from Gamma API, compute BS prob, compare to outcomes (Spearman ρ), calibration curve, edge distribution.
+- **Criterio de éxito:** Spearman ρ(bs_prob, outcome) > 0.3 AND identifiable systematic mispricing.
+- **Criterio de rechazo:** ρ < 0.1 or data too sparse (< 50 markets).
+- **Estado:** 🧪 En prueba — infrastructure built (EXP-026), awaiting data collection + analysis

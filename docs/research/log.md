@@ -1137,3 +1137,23 @@ Key lessons:
 2. Using all snapshots (not just 1 per market) does NOT help when there's no real signal to learn
 3. None of the new feature groups (funding, L/S, basis, ETH/BTC) provide meaningful signal for hourly prediction at 60+ min before close
 4. Future work: try GroupKFold by condition_id, logistic regression (less overfitting), or focus on 5m model where real signal exists
+
+---
+
+## EXP-026 — BTC Touch Model infrastructure (series 10016)
+- **Fecha:** 2026-03-15
+- **Hipótesis:** H-028 (BS touch probability for barrier option markets)
+- **Setup:**
+  - New market type: "Will Bitcoin hit $X by end of month?" (barrier option, not direction)
+  - Created `btc_touch_markets` table (Alembic migration `touch_001`)
+  - Implemented Black-Scholes barrier touch probability formula (Rubinstein & Reiner 1991)
+  - Gamma API collector for series 10016 (historical resolved + active markets)
+  - Features: abs_distance_pct, btc_vol_24h/7d/30d, days_remaining, bs_prob_nodrift/withdrift, distance_pct
+  - Integrated into collector worker (6h polling interval)
+  - Analysis script: `scripts/build_touch_dataset.py`
+- **Resultado:** Infrastructure only — data fetching + analysis pending (requires `docker compose exec ml-api python scripts/build_touch_dataset.py`)
+- **Próximos pasos:**
+  1. Run build_touch_dataset.py to fetch historical markets and compute BS probabilities
+  2. Analyze calibration, edge distribution, Spearman correlation
+  3. If data is sufficient (>50 markets), train logistic regression on BS features
+  4. If edge found, build paper trading integration

@@ -6,6 +6,18 @@ Registro cronológico de avances, decisiones y cambios del proyecto.
 
 ## 2026-03-15
 
+### feat: BTC touch market model — series 10016 (Bitcoin Hit Price Monthly)
+
+- New market type: barrier options ("Will BTC hit $X by month end?")
+- Black-Scholes touch probability formula (Rubinstein & Reiner 1991)
+- `btc_touch_markets` table + Alembic migration (`touch_001`)
+- Gamma API collector for series 10016 with pagination
+- Features module: `src/features/touch_model.py` (BS prob, volatility computation)
+- Integrated into collector worker (6h polling for active markets)
+- Analysis script: `scripts/build_touch_dataset.py` (fetch, compute, analyze, save)
+- H-028 hypothesis registered, EXP-026 infrastructure experiment logged
+- Refactored collector rate-limit guards into generic `_should_fetch()` / `_last_fetch` dict
+
 ### research: Polymarket universe scan — 1,238 series, 3,822 markets
 
 - Scanned ALL active Polymarket series via Gamma API (1,238 series, top 50 by volume explored in detail)

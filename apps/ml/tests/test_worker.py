@@ -49,11 +49,9 @@ def _sample_polymarket() -> PolymarketData:
     )
 
 
-# Shared patches used across all tests — skips macro/trends polling
-_COMMON_PATCHES = {
-    "_should_fetch_macro": False,
-    "_should_fetch_trends": False,
-}
+# Far-future timestamps prevent rate-limited sources from firing
+_FAR = datetime(2099, 1, 1, tzinfo=UTC)
+_SKIP_RATE_LIMITED = {"macro": _FAR, "trends": _FAR, "ls": _FAR, "touch": _FAR}
 
 
 class TestCollectTick:
@@ -70,8 +68,7 @@ class TestCollectTick:
             patch("src.workers.collector.upsert_open_interest") as mock_upsert_oi,
             patch("src.workers.collector.upsert_polymarket") as mock_upsert_p,
             patch("src.workers.collector._report_tick"),
-            patch("src.workers.collector._should_fetch_macro", return_value=False),
-            patch("src.workers.collector._should_fetch_trends", return_value=False),
+            patch.dict("src.workers.collector._last_fetch", _SKIP_RATE_LIMITED),
             patch("src.workers.collector.SessionLocal", return_value=mock_session),
         ):
             instance = MockCollector.return_value
@@ -84,8 +81,8 @@ class TestCollectTick:
 
             await collect_tick()
 
-        # BTC 5m + BTC 1h + ETH 5m + ETH 1h = 4 kline upserts
-        assert mock_upsert_k.call_count == 4
+        # BTC 5m + BTC 1h + BTC 4h + ETH 5m + ETH 1h + ETH 4h = 6 kline upserts
+        assert mock_upsert_k.call_count == 6
         mock_upsert_f.assert_called_once()
         mock_upsert_oi.assert_called_once()
         mock_upsert_p.assert_called_once()
@@ -103,8 +100,7 @@ class TestCollectTick:
             patch("src.workers.collector.upsert_open_interest") as mock_upsert_oi,
             patch("src.workers.collector.upsert_polymarket") as mock_upsert_p,
             patch("src.workers.collector._report_tick"),
-            patch("src.workers.collector._should_fetch_macro", return_value=False),
-            patch("src.workers.collector._should_fetch_trends", return_value=False),
+            patch.dict("src.workers.collector._last_fetch", _SKIP_RATE_LIMITED),
             patch("src.workers.collector.SessionLocal", return_value=mock_session),
         ):
             instance = MockCollector.return_value
@@ -133,8 +129,7 @@ class TestCollectTick:
             patch("src.workers.collector.upsert_open_interest") as mock_upsert_oi,
             patch("src.workers.collector.upsert_polymarket") as mock_upsert_p,
             patch("src.workers.collector._report_tick"),
-            patch("src.workers.collector._should_fetch_macro", return_value=False),
-            patch("src.workers.collector._should_fetch_trends", return_value=False),
+            patch.dict("src.workers.collector._last_fetch", _SKIP_RATE_LIMITED),
             patch("src.workers.collector.SessionLocal"),
         ):
             instance = MockCollector.return_value

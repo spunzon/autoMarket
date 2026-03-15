@@ -14,10 +14,10 @@ Usage:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import statistics
-import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -150,10 +150,8 @@ def _market_info(m: dict[str, Any]) -> dict[str, Any]:
     end_date_str = m.get("endDate") or m.get("end_date_iso") or ""
     end_date = None
     if end_date_str:
-        try:
+        with contextlib.suppress(ValueError, TypeError):
             end_date = datetime.fromisoformat(end_date_str.replace("Z", "+00:00"))
-        except (ValueError, TypeError):
-            pass
 
     return {
         "condition_id": m.get("conditionId", ""),
@@ -187,20 +185,32 @@ def categorize_market(info: dict[str, Any], series_title: str) -> list[str]:
     if info["is_binary"] and info["volume"] > 10_000:
         if any(k in title_lower for k in ["btc", "bitcoin", "eth", "ethereum", "crypto", "sol "]):
             cats.append("A1")
-        elif any(k in title_lower for k in ["cpi", "nfp", "fed", "fomc", "rate", "unemployment", "gdp", "inflation"]):
+        elif any(
+            k in title_lower
+            for k in ["cpi", "nfp", "fed", "fomc", "rate", "unemployment", "gdp", "inflation"]
+        ):
             cats.append("A2")
         elif any(k in title_lower for k in ["weather", "earthquake", "temperature", "hurricane"]):
             cats.append("A3")
-        elif any(k in title_lower for k in ["earnings", "eps", "revenue", "nvda", "msft", "aapl", "tsla", "stock"]):
+        elif any(
+            k in title_lower
+            for k in ["earnings", "eps", "revenue", "nvda", "msft", "aapl", "tsla", "stock"]
+        ):
             cats.append("A4")
-        elif any(k in title_lower for k in ["game", "nba", "nfl", "mlb", "nhl", "score", "win", "match"]):
+        elif any(
+            k in title_lower for k in ["game", "nba", "nfl", "mlb", "nhl", "score", "win", "match"]
+        ):
             cats.append("A5")
 
     # Category B: Intraday price trading
     end_dt = info["end_date_dt"]
-    if end_dt and (end_dt - now) > timedelta(hours=24):
-        if info["volume_24h"] > 1_000 and info["spread_pct"] < 5.0:
-            cats.append("B")
+    if (
+        end_dt
+        and (end_dt - now) > timedelta(hours=24)
+        and info["volume_24h"] > 1_000
+        and info["spread_pct"] < 5.0
+    ):
+        cats.append("B")
 
     # Category C: Market making
     if info["volume_24h"] > 50_000 and info["spread_pct"] < 2.0:
@@ -220,9 +230,7 @@ async def fetch_clob_trades(
 ) -> list[dict[str, Any]]:
     """Fetch recent trades for a CLOB token."""
     try:
-        data = await clob_get(
-            client, "/trades", {"market": token_id, "limit": limit}
-        )
+        data = await clob_get(client, "/trades", {"market": token_id, "limit": limit})
         if isinstance(data, list):
             return data
         return data.get("trades", data.get("data", []))
@@ -231,9 +239,7 @@ async def fetch_clob_trades(
         return []
 
 
-async def fetch_price_history(
-    client: httpx.AsyncClient, token_id: str
-) -> list[dict[str, Any]]:
+async def fetch_price_history(client: httpx.AsyncClient, token_id: str) -> list[dict[str, Any]]:
     """Fetch price history from CLOB prices-history endpoint."""
     try:
         data = await clob_get(
@@ -381,15 +387,17 @@ def detect_arbitrage(
                 if 0.1 < p1_yes < 0.9 and 0.1 < p2_yes < 0.9:
                     deviation = abs(total - 1.0)
                     if deviation > 0.03:  # >3% deviation
-                        arbs.append({
-                            "market_1": m1["question"][:80],
-                            "market_2": m2["question"][:80],
-                            "price_1": p1_yes,
-                            "price_2": p2_yes,
-                            "sum": round(total, 4),
-                            "deviation_pct": round(deviation * 100, 2),
-                            "series_id": sid,
-                        })
+                        arbs.append(
+                            {
+                                "market_1": m1["question"][:80],
+                                "market_2": m2["question"][:80],
+                                "price_1": p1_yes,
+                                "price_2": p2_yes,
+                                "sum": round(total, 4),
+                                "deviation_pct": round(deviation * 100, 2),
+                                "series_id": sid,
+                            }
+                        )
     # Sort by deviation desc
     arbs.sort(key=lambda x: x["deviation_pct"], reverse=True)
     return arbs[:20]
@@ -434,7 +442,9 @@ def generate_report(
         )
 
     lines.extend(["", "### Scoring Dimensions (0-10 each)", ""])
-    lines.append("- **Edge**: How predictable with quantitative data (crypto=8, econ=7, earnings=6)")
+    lines.append(
+        "- **Edge**: How predictable with quantitative data (crypto=8, econ=7, earnings=6)"
+    )
     lines.append("- **Frequency**: Markets per week (more = better)")
     lines.append("- **Liquidity**: Average market liquidity (log scale)")
     lines.append("- **Data availability**: Can we get the required prediction data?")
@@ -481,43 +491,45 @@ def generate_report(
         lines.append("No significant arbitrage opportunities detected (>3% deviation threshold).")
 
     # Recommendations
-    lines.extend([
-        "",
-        "## Recommended Next Experiments (Priority Order)",
-        "",
-        "1. **Expand BTC hourly model** (A1, series 10114) — Already have pipeline, 4,252 samples."
-        " Run EXP-021-025 to improve AUC with more data + new features.",
-        "2. **ETH hourly markets** (A1) — Same structure as BTC hourly."
-        " Can reuse pipeline with minimal changes.",
-        "3. **Crypto daily/weekly markets** (A1) — Longer horizons may be more predictable."
-        " Higher volume per market, fewer markets.",
-        "4. **Economic data markets** (A2) — CPI/NFP/Fed rate very quantifiable."
-        " Needs new data sources (FRED API) but high edge potential.",
-        "5. **Intraday mean-reversion** (B) — For high-volume markets,"
-        " build price monitoring + reversion signals. Requires real-time infra.",
-        "6. **Market making** (C) — Only viable for highest-liquidity markets."
-        " Needs careful inventory management.",
-        "",
-        "## Strategy Assessment",
-        "",
-        "### Most Promising: Crypto Price Prediction (A1)",
-        "- We already have a working pipeline for BTC hourly",
-        "- Rich quantitative data (Binance klines, funding, L/S, OI, liquidations)",
-        "- High frequency (24 markets/day for hourly, 7/week for daily)",
-        "- Main challenge: competition from sophisticated quant traders",
-        "",
-        "### High Potential: Economic Data (A2)",
-        "- CPI, NFP, Fed rate decisions are highly predictable from leading indicators",
-        "- Lower frequency but potentially higher edge per trade",
-        "- Less competition from automated traders",
-        "- Needs: FRED API integration, economic feature engineering",
-        "",
-        "### Risky but Interesting: Intraday Trading (B)",
-        "- Does NOT require predicting the final outcome",
-        "- Exploits short-term price dislocations",
-        "- Needs: real-time price feed, fast execution, order management",
-        "- Higher infrastructure complexity",
-    ])
+    lines.extend(
+        [
+            "",
+            "## Recommended Next Experiments (Priority Order)",
+            "",
+            "1. **Expand BTC hourly model** (A1, series 10114) — Already have pipeline, 4,252 samples."
+            " Run EXP-021-025 to improve AUC with more data + new features.",
+            "2. **ETH hourly markets** (A1) — Same structure as BTC hourly."
+            " Can reuse pipeline with minimal changes.",
+            "3. **Crypto daily/weekly markets** (A1) — Longer horizons may be more predictable."
+            " Higher volume per market, fewer markets.",
+            "4. **Economic data markets** (A2) — CPI/NFP/Fed rate very quantifiable."
+            " Needs new data sources (FRED API) but high edge potential.",
+            "5. **Intraday mean-reversion** (B) — For high-volume markets,"
+            " build price monitoring + reversion signals. Requires real-time infra.",
+            "6. **Market making** (C) — Only viable for highest-liquidity markets."
+            " Needs careful inventory management.",
+            "",
+            "## Strategy Assessment",
+            "",
+            "### Most Promising: Crypto Price Prediction (A1)",
+            "- We already have a working pipeline for BTC hourly",
+            "- Rich quantitative data (Binance klines, funding, L/S, OI, liquidations)",
+            "- High frequency (24 markets/day for hourly, 7/week for daily)",
+            "- Main challenge: competition from sophisticated quant traders",
+            "",
+            "### High Potential: Economic Data (A2)",
+            "- CPI, NFP, Fed rate decisions are highly predictable from leading indicators",
+            "- Lower frequency but potentially higher edge per trade",
+            "- Less competition from automated traders",
+            "- Needs: FRED API integration, economic feature engineering",
+            "",
+            "### Risky but Interesting: Intraday Trading (B)",
+            "- Does NOT require predicting the final outcome",
+            "- Exploits short-term price dislocations",
+            "- Needs: real-time price feed, fast execution, order management",
+            "- Higher infrastructure complexity",
+        ]
+    )
 
     return "\n".join(lines)
 
@@ -561,20 +573,14 @@ async def main() -> None:
                 if cats:
                     all_cats[info["condition_id"]] = cats
 
-            logger.info(
-                "Series %s (%s): %d markets", sid, s.get("title", "?")[:30], len(infos)
-            )
+            logger.info("Series %s (%s): %d markets", sid, s.get("title", "?")[:30], len(infos))
 
         total_markets = len(all_market_infos)
         logger.info("Total markets fetched: %d", total_markets)
 
         # ── Part 2: Categorize ──
-        cat_b_markets = [
-            m for m in all_market_infos if "B" in all_cats.get(m["condition_id"], [])
-        ]
-        cat_c_markets = [
-            m for m in all_market_infos if "C" in all_cats.get(m["condition_id"], [])
-        ]
+        cat_b_markets = [m for m in all_market_infos if "B" in all_cats.get(m["condition_id"], [])]
+        cat_c_markets = [m for m in all_market_infos if "C" in all_cats.get(m["condition_id"], [])]
 
         logger.info("Category B (intraday): %d markets", len(cat_b_markets))
         logger.info("Category C (market making): %d markets", len(cat_c_markets))
@@ -622,8 +628,12 @@ async def main() -> None:
 
     # ── Part 5: Generate report ──
     report = generate_report(
-        series_scores, cat_b_markets, arbs, trade_analyses,
-        len(all_series), total_markets,
+        series_scores,
+        cat_b_markets,
+        arbs,
+        trade_analyses,
+        len(all_series),
+        total_markets,
     )
     REPORT_PATH.write_text(report, encoding="utf-8")
     logger.info("Report written to %s", REPORT_PATH)
@@ -674,12 +684,16 @@ async def main() -> None:
     if cat_b_markets:
         print("\nTOP INTRADAY TRADEABLE:")
         for m in sorted(cat_b_markets, key=lambda x: x["volume_24h"], reverse=True)[:5]:
-            print(f"  • {m['question'][:55]} — vol24h=${m['volume_24h']:,.0f} spread={m['spread_pct']:.1f}%")
+            print(
+                f"  • {m['question'][:55]} — vol24h=${m['volume_24h']:,.0f} spread={m['spread_pct']:.1f}%"
+            )
 
     if arbs:
         print("\nARBITRAGE OPPORTUNITIES:")
         for a in arbs[:5]:
-            print(f"  • {a['market_1'][:40]} vs {a['market_2'][:40]} — dev={a['deviation_pct']:.1f}%")
+            print(
+                f"  • {a['market_1'][:40]} vs {a['market_2'][:40]} — dev={a['deviation_pct']:.1f}%"
+            )
 
     print("\n" + "=" * 80)
 

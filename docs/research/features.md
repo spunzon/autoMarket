@@ -173,6 +173,25 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | sm5_logreg_poly (PolynomialFeatures) | 0.5171 | 0.6543 | ❌ | Massive overfit (gap=0.137). 528 poly features too many for 5,104 samples. |
 | sm5_lgbm_light (regularized LightGBM) | 0.5002 | 0.6445 | ❌ | Still overfits despite n_est=50, max_depth=3, min_child=100. |
 
+## Pre-market 1h Features (EXP-021 to EXP-025)
+
+| Feature | Categoría | EXP | Importancia | Veredicto | Notas |
+|---------|-----------|-----|-------------|-----------|-------|
+| p1h_funding_rate | Derivados/Funding | 022 | **11.19%** | ✅ | Latest 8h funding rate. +0.0145 AUC over base. Active in best model (v4). |
+| p1h_funding_change_8h | Derivados/Funding | 022 | **7.17%** | ✅ | Current - 8h ago funding. Strong contributor. |
+| p1h_funding_zscore | Derivados/Funding | 022 | **6.00%** | ✅ | (funding - 7d mean) / 7d std. Active signal. |
+| p1h_funding_direction | Derivados/Funding | 022 | 3.3% | 🧪 | sign(funding_change_8h). Less important but included. |
+| p1h_ls_ratio | Smart money/L-S | 023 | 8.53% | ❌ | top_account L/S ratio. Active but degrades model (-0.025 AUC when added). |
+| p1h_ls_ratio_change_1h | Smart money/L-S | 023 | 8.83% | ❌ | 1h L/S change. Heavily used but overfits. |
+| p1h_ls_ratio_change_4h | Smart money/L-S | 023 | 8.81% | ❌ | 4h L/S change. Same issue. |
+| p1h_ls_extreme | Smart money/L-S | 023 | 1.3% | ❌ | Extreme ratio indicator. Low usage. |
+| p1h_btc_basis_1h | Derivados/Basis | 024 | 7.25% | ❌ | 1h perp/spot basis. Active but cumulative degradation. |
+| p1h_btc_basis_change_4h | Derivados/Basis | 024 | 5.94% | ❌ | 4h basis change. Active but not enough to help. |
+| p1h_btc_funding_premium_ann | Derivados/Basis | 024 | 3.8% | ❌ | Annualized basis. Redundant with basis_1h. |
+| p1h_eth_btc_spread_1h | Cross-asset | 025 | 2.5% | ❌ | ETH-BTC 1h return spread. Low usage. |
+| p1h_eth_btc_spread_4h | Cross-asset | 025 | 4.59% | ❌ | ETH-BTC 4h spread. Moderate usage. |
+| p1h_eth_btc_corr_24h | Cross-asset | 025 | **8.03%** | ❌ | 24h rolling BTC/ETH correlation. #2 feature but cumulative model degrades. |
+
 ## Features pendientes de evaluar
 
 | Feature candidata | Categoría | Hipótesis | Estado |
@@ -187,3 +206,4 @@ Catálogo de todas las features probadas. Antes de implementar una feature nueva
 | 1h→15m MTF (8 micro + 18 hourly = 26f) | MTF 15m target | H-016 | ⏳ Probado (EXP-012). Best AUC 0.524. Marginal — :00 position AUC 0.534. |
 | Binance L/S ratio (7 features) | Smart money | H-023 | 🧪 Probado (EXP-015). **Best AUC 0.557** (7 LS solas). Primer resultado >0.55. Indicativa positiva, requiere más datos. |
 | Smart money 5m positioning (21 features) | SM 5m | H-025 | 🧪 Implementado (EXP-017). Pendiente >= 7 días de datos para walk-forward. |
+| BS touch prob (abs_distance, vol_24h/7d/30d, days_remaining, bs_prob_nodrift/withdrift) | Barrier option | H-028 | 🧪 Infraestructura construida (EXP-026). Pendiente ejecución + análisis. |

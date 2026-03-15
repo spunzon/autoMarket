@@ -53,36 +53,22 @@ COLLECTION_INTERVAL_MINUTES = 5
 KLINE_LOOKBACK_MINUTES = 10
 
 # Rate-limit guards: track last fetch time for slow-polling sources
-_last_macro_fetch: datetime | None = None
-_last_trends_fetch: datetime | None = None
-_last_ls_fetch: datetime | None = None
-
-MACRO_FETCH_INTERVAL_MINUTES = 55
-TRENDS_FETCH_INTERVAL_MINUTES = 330
-LS_FETCH_INTERVAL_MINUTES = 55
+_last_fetch: dict[str, datetime | None] = {
+    "macro": None,
+    "trends": None,
+    "ls": None,
+    "touch": None,
+}
+_FETCH_INTERVALS_MIN = {"macro": 55, "trends": 330, "ls": 55, "touch": 360}
 MACRO_SYMBOLS = ["ES=F", "GC=F", "DX-Y.NYB"]
 _MACRO_SOURCE_MAP = {"ES=F": "macro_es", "GC=F": "macro_gc", "DX-Y.NYB": "macro_dxy"}
 
 
-def _should_fetch_macro(now: datetime) -> bool:
-    global _last_macro_fetch
-    if _last_macro_fetch is None:
+def _should_fetch(source: str, now: datetime) -> bool:
+    last = _last_fetch[source]
+    if last is None:
         return True
-    return (now - _last_macro_fetch).total_seconds() >= MACRO_FETCH_INTERVAL_MINUTES * 60
-
-
-def _should_fetch_trends(now: datetime) -> bool:
-    global _last_trends_fetch
-    if _last_trends_fetch is None:
-        return True
-    return (now - _last_trends_fetch).total_seconds() >= TRENDS_FETCH_INTERVAL_MINUTES * 60
-
-
-def _should_fetch_ls(now: datetime) -> bool:
-    global _last_ls_fetch
-    if _last_ls_fetch is None:
-        return True
-    return (now - _last_ls_fetch).total_seconds() >= LS_FETCH_INTERVAL_MINUTES * 60
+    return (now - last).total_seconds() >= _FETCH_INTERVALS_MIN[source] * 60
 
 
 def _report_tick(source_name: str, count: int, now: datetime) -> None:
@@ -111,18 +97,19 @@ def _report_tick(source_name: str, count: int, now: datetime) -> None:
 
 async def collect_tick() -> None:
     """Single collection cycle: fetch from all sources and write to DB."""
-    global _last_macro_fetch, _last_trends_fetch
     btc_collector = BinanceCollector(symbol="BTCUSDT")
     eth_collector = BinanceCollector(symbol="ETHUSDT")
     now = datetime.now(UTC)
     start = now - timedelta(minutes=KLINE_LOOKBACK_MINUTES)
 
-    # -- Klines (BTC + ETH, 5m + 1h) ------------------------------------
+    # -- Klines (BTC + ETH, 5m + 1h + 4h) --------------------------------
     kline_jobs = [
         (btc_collector, "5m", start, "BTC klines 5m", "btc_klines_5m"),
         (btc_collector, "1h", now - timedelta(hours=2), "BTC klines 1h", "btc_klines_1h"),
+        (btc_collector, "4h", now - timedelta(hours=8), "BTC klines 4h", "btc_klines_4h"),
         (eth_collector, "5m", start, "ETH klines 5m", None),
         (eth_collector, "1h", now - timedelta(hours=2), "ETH klines 1h", "eth_klines_1h"),
+        (eth_collector, "4h", now - timedelta(hours=8), "ETH klines 4h", "eth_klines_4h"),
     ]
     for coll, interval, start_ts, label, health_src in kline_jobs:
         try:
@@ -186,7 +173,7 @@ async def collect_tick() -> None:
         logger.exception("Failed to collect Polymarket data")
 
     # -- Macro klines (Yahoo Finance, every ~1h) -----------------------
-    if _should_fetch_macro(now):
+    if _should_fetch("macro", now):
         try:
             yahoo = YahooCollector(symbols=MACRO_SYMBOLS)
             bulk = await yahoo.fetch_hourly_klines_bulk(period="2d")
@@ -199,12 +186,12 @@ async def collect_tick() -> None:
                     logger.info("Macro %s: %d candles", sym, len(macro_klines))
             finally:
                 session.close()
-            _last_macro_fetch = now
+            _last_fetch["macro"] = now
         except Exception:
             logger.exception("Failed to collect macro klines")
 
     # -- Google Trends (every ~6h) -------------------------------------
-    if _should_fetch_trends(now):
+    if _should_fetch("trends", now):
         try:
             trends_collector = GoogleTrendsCollector()
             trends = await trends_collector.fetch_interest(days=7)
@@ -216,12 +203,12 @@ async def collect_tick() -> None:
                     session.close()
                 _report_tick("google_trends", len(trends), now)
             logger.info("Google Trends: %d daily records", len(trends))
-            _last_trends_fetch = now
+            _last_fetch["trends"] = now
         except Exception:
             logger.exception("Failed to collect Google Trends")
 
     # -- Long/Short Ratio (every ~1h) ----------------------------------
-    if _should_fetch_ls(now):
+    if _should_fetch("ls", now):
         try:
             ls_collector = LongShortCollector()
             ls_data = await ls_collector.fetch_all(limit=2)
@@ -237,9 +224,19 @@ async def collect_tick() -> None:
                 len(ls_data),
                 len({d.source for d in ls_data}),
             )
-            _last_ls_fetch = now
+            _last_fetch["ls"] = now
         except Exception:
             logger.exception("Failed to collect Long/Short ratio")
+
+    # -- Touch Markets series 10016 (every ~6h) -----------------------
+    if _should_fetch("touch", now):
+        try:
+            from src.workers.touch_market_tick import collect_touch_markets
+
+            await collect_touch_markets(now, report_tick=_report_tick)
+            _last_fetch["touch"] = now
+        except Exception:
+            logger.exception("Failed to collect touch markets")
 
     logger.info("Collection tick done — ts=%s", now.isoformat())
 
