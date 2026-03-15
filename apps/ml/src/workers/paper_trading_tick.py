@@ -23,12 +23,12 @@ from src.data.db.session import SessionLocal
 from src.decision.inference import CLEAN_FEATURES, compute_features_for_market
 from src.decision.paper_trading import compute_pnl, decide_trade
 from src.decision.risk import RiskParams
-from src.models.gradient_boost import GradientBoostPredictor
+from src.models.logreg import LogRegPredictor
 from src.models.registry import load_active_model
 
 logger = logging.getLogger(__name__)
 
-MODEL_NAME = "sm5_lightgbm"
+MODEL_NAME = "sm5_logreg_clean"
 CLOSE_WINDOW_MIN_S = 30  # market closing in at least 30s
 CLOSE_WINDOW_MAX_S = 90  # market closing in at most 90s
 
@@ -38,7 +38,7 @@ async def paper_trading_tick() -> None:
     # 1) Load active model
     session = SessionLocal()
     try:
-        model_or_none = load_active_model(session, MODEL_NAME, GradientBoostPredictor)
+        model_or_none = load_active_model(session, MODEL_NAME, LogRegPredictor)
     finally:
         session.close()
 
@@ -46,7 +46,7 @@ async def paper_trading_tick() -> None:
         logger.debug("paper_trading_tick: no active model '%s', skipping", MODEL_NAME)
         return
 
-    model: GradientBoostPredictor = model_or_none  # type: ignore[assignment]
+    model: LogRegPredictor = model_or_none  # type: ignore[assignment]
 
     # 2) Fetch active 5m markets
     collector = SmartMoneyCollector(series_id=BTC_5M_SERIES_ID)
@@ -77,7 +77,7 @@ async def paper_trading_tick() -> None:
 
 async def _process_market(
     market: dict,
-    model: GradientBoostPredictor,
+    model: LogRegPredictor,
     now: datetime,
     risk_params: RiskParams,
 ) -> None:
